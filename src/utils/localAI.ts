@@ -30,7 +30,8 @@ export const SKILL_TAXONOMY: { canonical: string; aliases: string[]; domain: str
   // Backend
   { canonical: 'Node.js', aliases: ['node.js', 'nodejs', 'node js', 'express', 'express.js', 'nestjs'], domain: 'Backend' },
   { canonical: 'Python', aliases: ['python', 'python3', 'django', 'flask', 'fastapi'], domain: 'Backend' },
-  { canonical: 'Java', aliases: ['java', 'spring boot', 'springboot', 'spring', 'j2ee', 'hibernate'], domain: 'Backend' },
+  { canonical: 'Java', aliases: ['java', 'j2ee', 'hibernate'], domain: 'Backend' },
+  { canonical: 'Spring Boot', aliases: ['spring boot', 'springboot', 'spring mvc', 'spring cloud'], domain: 'Backend' },
   { canonical: 'Go (Golang)', aliases: ['golang', 'go language', 'gin'], domain: 'Backend' },
   { canonical: 'C# / .NET', aliases: ['c#', '.net', 'dotnet', 'asp.net', 'asp.net core'], domain: 'Backend' },
   { canonical: 'C++', aliases: ['c++', 'cpp', 'stl'], domain: 'Backend' },
@@ -333,7 +334,11 @@ export function analyzeJDLocally(rawJD: string, startedAt = Date.now()): JDAnaly
   const noticePeriodPreference = parseNoticePeriod(rawJD);
 
   const detected = extractSkillsFromText(rawJD);
-  const niceSectionText = extractBullets(rawJD, ['nice to have', 'good to have', 'preferred', 'bonus', 'plus', 'desirable']).join(' ').toLowerCase();
+  const inlineNiceLines = rawJD
+    .split('\n')
+    .filter((l) => /^(?:nice to have|good to have|preferred|bonus|plus|desirable)\s*:/i.test(l.trim()))
+    .join(' ');
+  const niceSectionText = `${inlineNiceLines} ${extractBullets(rawJD, ['nice to have', 'good to have', 'preferred', 'bonus', 'plus', 'desirable']).join(' ')}`.toLowerCase();
 
   const mustHaveSkills: string[] = [];
   const niceToHaveSkills: string[] = [];
