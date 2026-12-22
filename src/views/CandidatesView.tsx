@@ -192,12 +192,17 @@ export function CandidatesView({
 
       {/* Empty state */}
       {activeJob.candidates.length === 0 ? (
-        <div className="card flex flex-col items-center justify-center p-14 text-center">
-          <Users className="h-10 w-10 text-slate-300" />
-          <h3 className="mt-3 font-display text-lg font-bold text-slate-900 dark:text-white">
+        <div className="card bg-ai-grid flex flex-col items-center justify-center p-14 text-center">
+          <img
+            src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
+            alt=""
+            aria-hidden="true"
+            className="mb-3 h-36 w-36 rounded-3xl object-cover opacity-85 mix-blend-multiply shadow-sm dark:opacity-80 dark:mix-blend-normal"
+          />
+          <h3 className="mt-1 font-display text-lg font-bold text-slate-900 dark:text-white">
             Your Candidate Pipeline is Empty
           </h3>
-          <p className="mt-1 max-w-md text-xs text-slate-500">
+          <p className="mt-1 max-w-md text-xs leading-relaxed text-slate-500 dark:text-slate-400">
             Upload or paste resumes in the Resume Screener to rank candidates out of 100 points and unlock side-by-side comparisons.
           </p>
           <button onClick={() => setActiveTab('resume-screener')} className="btn-primary mt-4 text-xs">

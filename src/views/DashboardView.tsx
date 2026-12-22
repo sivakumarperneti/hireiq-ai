@@ -24,6 +24,7 @@ import {
 } from 'recharts';
 import { useHiring } from '../store/useHiringStore';
 import { Candidate } from '../types/hiring';
+import { CardWatermark } from '../components/HiringWatermark';
 import { ScoreRing } from '../components/ScoreRing';
 
 export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Candidate) => void }) {
@@ -90,10 +91,16 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
 
   return (
     <div className="space-y-6">
-      {/* Hero banner (Flashfox + VeraHire style) */}
-      <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-slate-900 via-[#1E1B4B] to-brand-900 p-6 text-white shadow-soft sm:p-8">
-        <div className="pointer-events-none absolute -right-16 -top-16 h-64 w-64 rounded-full bg-brand-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 left-1/3 h-64 w-64 rounded-full bg-emerald-400/10 blur-3xl" />
+      {/* Hero banner — Apple/Microsoft/Google keynote glass aesthetic with bespoke AI hiring art */}
+      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0A1024] p-6 text-white shadow-2xl shadow-indigo-950/25 sm:p-9">
+        <img
+          src={`${import.meta.env.BASE_URL}images/hero-hiring-ai.jpg`}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-75"
+        />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#080D1F] via-[#0B122A]/85 to-transparent" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
         <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-indigo-100 ring-1 ring-white/15">
@@ -158,16 +165,17 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
             onClick={() => setActiveTab(step.tab)}
             className="card-hover group flex items-start gap-3.5 p-4 text-left"
           >
+            <CardWatermark icon={step.icon} className="h-20 w-20 -bottom-3 -right-3 opacity-80" />
             <div
-              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
+              className={`relative flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-colors ${
                 step.done
-                  ? 'bg-emerald-50 text-emerald-600 dark:bg-emerald-500/15 dark:text-emerald-400'
-                  : 'bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400'
+                  ? 'bg-emerald-50 text-emerald-600 ring-1 ring-emerald-500/20 dark:bg-emerald-500/15 dark:text-emerald-400'
+                  : 'bg-indigo-50 text-indigo-600 ring-1 ring-indigo-500/15 dark:bg-indigo-500/15 dark:text-indigo-400'
               }`}
             >
               <step.icon className="h-5 w-5" />
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[10px] font-bold text-slate-400">STEP {step.num}</span>
                 {step.done && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />}
@@ -190,14 +198,15 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
           { label: 'Bias Audit', value: activeJob.jdAnalysis ? (activeJob.jdAnalysis.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean') : '—', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-400' },
         ].map((k) => (
           <div key={k.label} className="card p-5">
-            <div className="flex items-center justify-between gap-2">
+            <CardWatermark icon={k.icon} />
+            <div className="relative flex items-center justify-between gap-2">
               <span className="label-xs truncate">{k.label}</span>
-              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${k.color}`}>
+              <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${k.color}`}>
                 <k.icon className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-2 font-display text-2xl font-extrabold text-slate-900 dark:text-white">{k.value}</p>
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{k.sub}</p>
+            <p className="relative mt-2 font-display text-2xl font-extrabold tabular-nums text-slate-900 dark:text-white">{k.value}</p>
+            <p className="relative mt-1 text-xs text-slate-500 dark:text-slate-400">{k.sub}</p>
           </div>
         ))}
       </div>
@@ -240,9 +249,14 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
           </div>
 
           {sorted.length === 0 ? (
-            <div className="flex h-48 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 dark:border-slate-700">
-              <Users className="h-8 w-8 text-slate-300" />
-              <p className="mt-2 text-xs text-slate-500">No candidates screened yet.</p>
+            <div className="relative flex h-52 flex-col items-center justify-center overflow-hidden rounded-2xl border border-dashed border-slate-300/80 bg-ai-grid p-6 text-center dark:border-white/10">
+              <img
+                src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
+                alt=""
+                aria-hidden="true"
+                className="mb-2 h-24 w-24 rounded-2xl object-cover opacity-80 mix-blend-multiply dark:opacity-75 dark:mix-blend-normal"
+              />
+              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No candidates screened yet for this role.</p>
               <button onClick={() => setActiveTab('resume-screener')} className="btn-primary mt-3 text-xs">
                 Screen Resumes
               </button>

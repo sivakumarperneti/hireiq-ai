@@ -12,6 +12,7 @@ import {
   Upload,
   Wand2,
 } from 'lucide-react';
+import { CardWatermark } from '../components/HiringWatermark';
 import { MarkdownLite } from '../components/MarkdownLite';
 import { ScoreRing } from '../components/ScoreRing';
 import { analyzeJobDescription, rewriteInclusiveJD } from '../services/aiService';
@@ -79,7 +80,8 @@ export function JDAnalyzerView() {
       {/* Left Input Column */}
       <div className="space-y-4 xl:col-span-5">
         <div className="card p-5">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <CardWatermark icon={FileSearch} />
+          <div className="relative mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
                 Job Description Input
@@ -131,16 +133,24 @@ export function JDAnalyzerView() {
       {/* Right Analysis Column */}
       <div className="space-y-4 xl:col-span-7">
         {!jd ? (
-          <div className="card flex min-h-[420px] flex-col items-center justify-center p-10 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
-              <FileSearch className="h-7 w-7" />
-            </div>
-            <h3 className="mt-4 font-display text-lg font-bold text-slate-900 dark:text-white">
+          <div className="card bg-ai-grid flex min-h-[440px] flex-col items-center justify-center p-10 text-center">
+            <img
+              src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
+              alt=""
+              aria-hidden="true"
+              className="mb-3 h-40 w-40 rounded-3xl object-cover opacity-85 mix-blend-multiply shadow-sm dark:opacity-80 dark:mix-blend-normal"
+            />
+            <h3 className="mt-1 font-display text-xl font-bold text-slate-900 dark:text-white">
               Ready to Dissect Your JD
             </h3>
-            <p className="mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 max-w-md text-sm leading-relaxed text-slate-500 dark:text-slate-400">
               Paste or upload a real Job Description and click <strong>Analyze Job Description</strong> to extract must-have skills, <strong>₹ CTC band</strong>, notice period, bias/inclusivity alerts, a 100-pt quality score, and tailored interview questions.
             </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400">
+              <span className="chip bg-white/80 ring-1 ring-slate-200/70 dark:bg-white/[0.06] dark:ring-white/10">95+ Skill Ontology</span>
+              <span className="chip bg-white/80 ring-1 ring-slate-200/70 dark:bg-white/[0.06] dark:ring-white/10">₹ LPA / Cr CTC</span>
+              <span className="chip bg-white/80 ring-1 ring-slate-200/70 dark:bg-white/[0.06] dark:ring-white/10">Bias &amp; EEOC Check</span>
+            </div>
           </div>
         ) : (
           <>

@@ -300,10 +300,15 @@ export function BooleanBuilderView() {
           </div>
 
           {!activeString ? (
-            <div className="flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
-              <Search className="h-7 w-7 text-slate-300" />
-              <p className="mt-2 text-sm font-bold text-slate-800 dark:text-white">No Boolean Filters Yet</p>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
+            <div className="bg-ai-grid flex min-h-[240px] flex-col items-center justify-center rounded-2xl border border-dashed border-slate-300/80 p-8 text-center dark:border-white/10">
+              <img
+                src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
+                alt=""
+                aria-hidden="true"
+                className="mb-2 h-28 w-28 rounded-2xl object-cover opacity-75 mix-blend-multiply dark:opacity-75 dark:mix-blend-normal"
+              />
+              <p className="mt-1 font-display text-sm font-bold text-slate-800 dark:text-white">No Boolean Filters Yet</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
                 Analyze a JD in <strong>JD Analyzer</strong> to auto-fill everything, or add titles &amp; skills on the left and click <strong>AI Craft Boolean</strong>.
               </p>
               <button onClick={() => setActiveTab('jd-analyzer')} className="btn-secondary mt-3 text-xs">

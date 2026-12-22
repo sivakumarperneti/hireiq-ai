@@ -150,13 +150,19 @@ export function ResumeScreenerView({
             setDragging(false);
             handleFiles(e.dataTransfer.files);
           }}
-          className={`card flex flex-col items-center justify-center border-2 border-dashed p-8 text-center transition-all ${
+          className={`card relative flex flex-col items-center justify-center border-2 border-dashed p-9 text-center transition-all ${
             dragging
-              ? 'border-brand-500 bg-brand-50/70 dark:bg-brand-500/10'
-              : 'border-slate-300 dark:border-slate-700'
+              ? 'border-indigo-500 bg-indigo-50/70 dark:bg-indigo-500/10'
+              : 'border-slate-300/80 dark:border-white/15'
           }`}
         >
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-400">
+          <img
+            src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
+            alt=""
+            aria-hidden="true"
+            className="pointer-events-none absolute right-6 top-1/2 hidden h-36 w-36 -translate-y-1/2 rounded-3xl object-cover opacity-[0.22] mix-blend-multiply sm:block dark:opacity-[0.14] dark:mix-blend-screen"
+          />
+          <div className="relative flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-indigo-500/15 to-sky-500/15 text-indigo-600 ring-1 ring-indigo-500/20 dark:from-indigo-400/20 dark:to-sky-400/20 dark:text-indigo-300">
             {screening ? <Loader2 className="h-6 w-6 animate-spin" /> : <Upload className="h-6 w-6" />}
           </div>
           <h2 className="mt-3 font-display text-base font-bold text-slate-900 dark:text-white">

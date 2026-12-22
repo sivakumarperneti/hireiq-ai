@@ -20,6 +20,7 @@ import {
 import { getPreset } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { NavTab } from '../types/hiring';
+import { HiringAmbientIcons } from './HiringWatermark';
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -62,19 +63,19 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
       {/* Brand */}
       <div className="flex items-center justify-between px-4 py-4">
         <button onClick={() => setActiveTab('dashboard')} className="flex items-center gap-2.5 text-left">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-violet-600 text-white shadow-sm">
-            <Sparkles className="h-5 w-5" />
+          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/25">
+            <Sparkles className="h-[18px] w-[18px]" />
           </div>
           <div>
             <div className="flex items-center gap-1.5">
-              <span className="font-display text-base font-extrabold tracking-tight text-slate-900 dark:text-white">
+              <span className="font-display text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">
                 HireIQ
               </span>
-              <span className="rounded bg-brand-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-brand-700 dark:bg-brand-500/20 dark:text-brand-300">
+              <span className="rounded-full bg-gradient-to-r from-indigo-500/15 to-sky-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-700 ring-1 ring-indigo-500/20 dark:from-indigo-400/20 dark:to-sky-400/20 dark:text-indigo-200">
                 AI
               </span>
             </div>
-            <p className="text-[10px] font-medium text-slate-400">Agentic Hiring Suite</p>
+            <p className="text-[10px] font-medium text-slate-400">Intelligent Hiring Suite</p>
           </div>
         </button>
         <button onClick={() => setMobileOpen(false)} className="btn-ghost p-1.5 lg:hidden">
@@ -134,10 +135,10 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
                 setActiveTab(item.id);
                 setMobileOpen(false);
               }}
-              className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all ${
+              className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ${
                 active
-                  ? 'bg-brand-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800/70 dark:hover:text-white'
+                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/15'
+                  : 'text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
               }`}
             >
               <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-brand-600 dark:group-hover:text-brand-400'}`} />
@@ -212,26 +213,29 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
   );
 
   return (
-    <div className="flex min-h-screen bg-[#F6F7FB] dark:bg-[#0B0F19]">
-      {/* Desktop Sidebar */}
-      <aside className="hidden w-64 shrink-0 border-r border-slate-200/80 bg-white dark:border-slate-800 dark:bg-[#0F1623] lg:sticky lg:top-0 lg:block lg:h-screen">
+    <div className="relative flex min-h-screen bg-transparent">
+      {/* Subtle big-brand ambient hiring & AI icon field */}
+      <HiringAmbientIcons />
+
+      {/* Desktop Sidebar (Fluent Mica / macOS glass) */}
+      <aside className="glass-surface relative z-20 hidden w-64 shrink-0 border-r border-slate-200/70 dark:border-white/[0.07] lg:sticky lg:top-0 lg:block lg:h-screen">
         {sidebarContent}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
-          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-xs" onClick={() => setMobileOpen(false)} />
-          <aside className="relative z-10 h-full w-72 border-r border-slate-200 bg-white dark:border-slate-800 dark:bg-[#0F1623]">
+          <div className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
+          <aside className="glass-surface relative z-10 h-full w-72 border-r border-slate-200/70 dark:border-white/[0.08]">
             {sidebarContent}
           </aside>
         </div>
       )}
 
       {/* Main Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/80 bg-white/85 px-4 backdrop-blur-md dark:border-slate-800 dark:bg-[#0F1623]/85 sm:px-6">
+        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/60 bg-white/70 px-4 backdrop-blur-2xl dark:border-white/[0.06] dark:bg-[#0b1220]/70 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="btn-ghost p-2 lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5" />
@@ -276,10 +280,10 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
       {activeTab !== 'agent' && (
         <button
           onClick={() => setActiveTab('agent')}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-brand-600 to-violet-600 px-4 py-3 text-xs font-bold text-white shadow-lg shadow-brand-600/30 transition-all hover:scale-105 hover:shadow-xl active:scale-95"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-4 py-3 text-xs font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
         >
-          <Bot className="h-4 w-4" />
-          <span>Ask AI Agent</span>
+          <Sparkles className="h-4 w-4 animate-subtle-pulse" />
+          <span>Ask HireIQ AI</span>
         </button>
       )}
 

@@ -4,73 +4,159 @@
 
 @layer base {
   html {
-    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11', 'ss01';
+    scroll-behavior: smooth;
   }
 
   body {
-    font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+    background-color: #f4f6fb;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.055) 0px, transparent 52%),
+      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.05) 0px, transparent 48%),
+      radial-gradient(at 80% 100%, rgba(16, 185, 129, 0.04) 0px, transparent 50%);
+    background-attachment: fixed;
+  }
+
+  .dark body {
+    background-color: #070b14;
+    background-image:
+      radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
+      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.08) 0px, transparent 46%),
+      radial-gradient(at 85% 100%, rgba(16, 185, 129, 0.06) 0px, transparent 48%);
   }
 
   h1, h2, h3, .font-display {
-    font-family: 'Plus Jakarta Sans', 'Inter', system-ui, sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 }
 
 @layer components {
+  /* Apple HIG + Microsoft Fluent 2 layered glass surface */
   .card {
-    @apply bg-white dark:bg-[#111827] border border-slate-200/80 dark:border-slate-800 rounded-2xl shadow-card;
+    @apply relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white/85 backdrop-blur-xl transition-all duration-200 dark:border-white/[0.08] dark:bg-[#0f172a]/75;
+    box-shadow:
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      0 4px 24px -4px rgba(15, 23, 42, 0.045),
+      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  }
+
+  .dark .card {
+    box-shadow:
+      0 1px 2px rgba(0, 0, 0, 0.35),
+      0 8px 32px -6px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.05);
   }
 
   .card-hover {
-    @apply card transition-all duration-200 hover:border-slate-300 dark:hover:border-slate-700 hover:shadow-soft;
+    @apply card hover:-translate-y-0.5 hover:border-indigo-300/70 dark:hover:border-indigo-400/30;
+    transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
   }
 
+  .card-hover:hover {
+    box-shadow:
+      0 8px 30px -6px rgba(79, 70, 229, 0.12),
+      0 2px 6px rgba(15, 23, 42, 0.04),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+
+  .dark .card-hover:hover {
+    box-shadow:
+      0 10px 36px -8px rgba(99, 102, 241, 0.24),
+      0 2px 8px rgba(0, 0, 0, 0.5),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  }
+
+  /* Refined big-brand buttons */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-brand-700 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:from-indigo-500 hover:to-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    box-shadow:
+      0 1px 2px rgba(79, 70, 229, 0.35),
+      0 4px 14px -2px rgba(79, 70, 229, 0.32),
+      inset 0 1px 0 rgba(255, 255, 255, 0.24);
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800/80 px-4 py-2.5 text-sm font-medium text-slate-700 dark:text-slate-200 shadow-sm transition-all hover:bg-slate-50 dark:hover:bg-slate-800 active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition-all duration-150 hover:border-slate-300 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-white/[0.18] dark:hover:bg-white/[0.09];
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 transition-colors hover:bg-slate-100 dark:hover:bg-slate-800/80 hover:text-slate-900 dark:hover:text-white;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.07] dark:hover:text-white;
   }
 
   .input-field {
-    @apply w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/70 px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-500/10 transition-all;
+    @apply w-full rounded-xl border border-slate-200/90 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.1] dark:bg-slate-950/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-slate-950/80;
   }
 
   .chip {
-    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium;
+    @apply inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium transition-colors;
   }
 
   .label-xs {
-    @apply text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400;
+    @apply text-[10.5px] font-semibold uppercase tracking-[0.07em] text-slate-500 dark:text-slate-400;
+  }
+
+  .glass-surface {
+    @apply border border-slate-200/60 bg-white/75 backdrop-blur-2xl dark:border-white/[0.07] dark:bg-[#0b1220]/75;
   }
 }
 
-/* Custom sleek scrollbars */
+/* Subtle luxury dot-grid overlay for workspace atmosphere */
+.bg-ai-grid {
+  background-image: radial-gradient(rgba(79, 70, 229, 0.09) 1px, transparent 1px);
+  background-size: 28px 28px;
+}
+
+.dark .bg-ai-grid {
+  background-image: radial-gradient(rgba(129, 140, 248, 0.085) 1px, transparent 1px);
+}
+
+/* Custom minimal scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 ::-webkit-scrollbar-track {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.25);
+  background: rgba(100, 116, 139, 0.22);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.45);
+  background: rgba(100, 116, 139, 0.42);
 }
 
 .dark ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.2);
+  background: rgba(148, 163, 184, 0.18);
 }
 .dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.35);
+  background: rgba(148, 163, 184, 0.32);
+}
+
+/* Subtle floating animation for ambient hiring/AI art */
+@keyframes ambientFloat {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  50% { transform: translateY(-6px) rotate(1.5deg); }
+}
+
+.animate-ambient-float {
+  animation: ambientFloat 9s ease-in-out infinite;
+}
+
+@keyframes subtlePulse {
+  0%, 100% { opacity: 0.7; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.06); }
+}
+
+.animate-subtle-pulse {
+  animation: subtlePulse 3.5s ease-in-out infinite;
 }
 
 /* Prose styling inside AI chat messages */
@@ -91,10 +177,10 @@
 }
 .ai-prose code {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.85em;
+  font-size: 0.84em;
   background: rgba(79, 70, 229, 0.08);
-  padding: 0.1rem 0.35rem;
-  border-radius: 0.35rem;
+  padding: 0.12rem 0.4rem;
+  border-radius: 0.4rem;
 }
 .dark .ai-prose code {
   background: rgba(129, 140, 248, 0.18);

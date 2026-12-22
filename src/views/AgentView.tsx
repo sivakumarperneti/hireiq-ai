@@ -70,11 +70,17 @@ export function AgentView({ onOpenSettings }: { onOpenSettings: () => void }) {
   };
 
   return (
-    <div className="flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-card dark:border-slate-800 dark:bg-[#111827]">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-3.5 dark:border-slate-800">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-brand-600 to-violet-600 text-white shadow-sm">
+    <div className="card flex h-[calc(100vh-8.5rem)] min-h-[540px] flex-col overflow-hidden">
+      {/* Header with whisper-soft AI hiring banner texture */}
+      <div className="relative flex flex-wrap items-center justify-between gap-2 overflow-hidden border-b border-slate-200/70 px-5 py-3.5 dark:border-white/[0.08]">
+        <img
+          src={`${import.meta.env.BASE_URL}images/hero-hiring-ai.jpg`}
+          alt=""
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.06] dark:opacity-[0.16]"
+        />
+        <div className="relative flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/25">
             <Bot className="h-5 w-5" />
           </div>
           <div>
@@ -87,7 +93,7 @@ export function AgentView({ onOpenSettings }: { onOpenSettings: () => void }) {
             </p>
           </div>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="relative flex items-center gap-1.5">
           <button onClick={onOpenSettings} className="btn-secondary px-2.5 py-1.5 text-xs">
             <KeyRound className="h-3.5 w-3.5" /> Engine
           </button>
@@ -112,7 +118,7 @@ export function AgentView({ onOpenSettings }: { onOpenSettings: () => void }) {
       </div>
 
       {/* Messages */}
-      <div className="flex-1 space-y-4 overflow-y-auto p-5">
+      <div className="bg-ai-grid flex-1 space-y-4 overflow-y-auto p-5">
         {activeJob.agentMessages.map((msg) => {
           const isUser = msg.role === 'user';
           return (
