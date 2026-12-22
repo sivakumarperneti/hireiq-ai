@@ -305,7 +305,7 @@ export function BooleanBuilderView() {
                 src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
                 alt=""
                 aria-hidden="true"
-                className="mb-2 h-28 w-28 rounded-2xl object-cover opacity-75 mix-blend-multiply dark:opacity-75 dark:mix-blend-normal"
+                className="mb-2 h-28 w-28 rounded-2xl object-cover opacity-80 mix-blend-multiply dark:invert dark:hue-rotate-180 dark:mix-blend-screen dark:opacity-75"
               />
               <p className="mt-1 font-display text-sm font-bold text-slate-800 dark:text-white">No Boolean Filters Yet</p>
               <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">

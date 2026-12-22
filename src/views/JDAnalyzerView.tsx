@@ -76,9 +76,9 @@ export function JDAnalyzerView() {
   };
 
   return (
-    <div className="grid gap-6 xl:grid-cols-12">
+    <div className="grid gap-6 lg:grid-cols-12">
       {/* Left Input Column */}
-      <div className="space-y-4 xl:col-span-5">
+      <div className="space-y-4 lg:col-span-5">
         <div className="card p-5">
           <CardWatermark icon={FileSearch} />
           <div className="relative mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -131,14 +131,14 @@ export function JDAnalyzerView() {
       </div>
 
       {/* Right Analysis Column */}
-      <div className="space-y-4 xl:col-span-7">
+      <div className="space-y-4 lg:col-span-7">
         {!jd ? (
           <div className="card bg-ai-grid flex min-h-[440px] flex-col items-center justify-center p-10 text-center">
             <img
               src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
               alt=""
               aria-hidden="true"
-              className="mb-3 h-40 w-40 rounded-3xl object-cover opacity-85 mix-blend-multiply shadow-sm dark:opacity-80 dark:mix-blend-normal"
+              className="mb-3 h-40 w-40 rounded-3xl object-cover opacity-90 mix-blend-multiply dark:invert dark:hue-rotate-180 dark:mix-blend-screen dark:opacity-75"
             />
             <h3 className="mt-1 font-display text-xl font-bold text-slate-900 dark:text-white">
               Ready to Dissect Your JD
@@ -188,15 +188,15 @@ export function JDAnalyzerView() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-3 gap-3 text-center">
+                <div className="grid shrink-0 grid-cols-3 gap-2 text-center">
                   {[
                     { label: 'Clarity', val: jd.clarityScore },
-                    { label: 'Inclusivity', val: jd.inclusivityScore },
+                    { label: 'Inclusive', val: jd.inclusivityScore },
                     { label: 'Complete', val: jd.completenessScore },
                   ].map((m) => (
-                    <div key={m.label} className="rounded-xl bg-slate-50 px-3 py-2 dark:bg-slate-900/60">
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{m.label}</p>
-                      <p className="font-display text-lg font-extrabold text-slate-900 dark:text-white">{m.val}</p>
+                    <div key={m.label} className="rounded-xl bg-slate-50 px-2.5 py-2 dark:bg-white/[0.04]">
+                      <p className="whitespace-nowrap text-[9.5px] font-semibold uppercase tracking-wide text-slate-400">{m.label}</p>
+                      <p className="font-display text-lg font-extrabold tabular-nums text-slate-900 dark:text-white">{m.val}</p>
                     </div>
                   ))}
                 </div>

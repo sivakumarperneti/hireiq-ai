@@ -22,6 +22,10 @@ function AppShell() {
   const selectedCandidate = activeJob.candidates.find((c) => c.id === selectedCandidateId) || null;
 
   useEffect(() => {
+    window.scrollTo({ top: 0 });
+  }, [activeTab]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();

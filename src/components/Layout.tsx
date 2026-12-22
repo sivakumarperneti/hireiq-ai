@@ -280,7 +280,7 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
       {activeTab !== 'agent' && (
         <button
           onClick={() => setActiveTab('agent')}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-4 py-3 text-xs font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
+          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-3.5 py-2.5 text-[11px] font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
         >
           <Sparkles className="h-4 w-4 animate-subtle-pulse" />
           <span>Ask HireIQ AI</span>

@@ -197,7 +197,7 @@ export function CandidatesView({
             src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
             alt=""
             aria-hidden="true"
-            className="mb-3 h-36 w-36 rounded-3xl object-cover opacity-85 mix-blend-multiply shadow-sm dark:opacity-80 dark:mix-blend-normal"
+            className="mb-3 h-36 w-36 rounded-3xl object-cover opacity-90 mix-blend-multiply dark:invert dark:hue-rotate-180 dark:mix-blend-screen dark:opacity-75"
           />
           <h3 className="mt-1 font-display text-lg font-bold text-slate-900 dark:text-white">
             Your Candidate Pipeline is Empty

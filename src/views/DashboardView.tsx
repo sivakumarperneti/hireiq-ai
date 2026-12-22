@@ -192,15 +192,15 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
       {/* KPI Tiles */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Total Screened', value: candidates.length, sub: 'Parsed & scored /100 pts', icon: Users, color: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400' },
-          { label: 'Strong Matches', value: strongMatches, sub: candidates.length ? `${Math.round((strongMatches / candidates.length) * 100)}% scored 80+` : 'Upload resumes', icon: Award, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/15 dark:text-emerald-400' },
-          { label: 'Avg Fit Score', value: `${avgScore}/100`, sub: 'Weighted rubric average', icon: TrendingUp, color: 'text-violet-600 bg-violet-50 dark:bg-violet-500/15 dark:text-violet-400' },
+          { label: 'Screened', value: candidates.length, sub: 'Parsed & scored /100 pts', icon: Users, color: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400' },
+          { label: 'Strong Fit', value: strongMatches, sub: candidates.length ? `${Math.round((strongMatches / candidates.length) * 100)}% scored 80+` : 'Upload resumes', icon: Award, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/15 dark:text-emerald-400' },
+          { label: 'Avg Score', value: `${avgScore}/100`, sub: 'Weighted rubric average', icon: TrendingUp, color: 'text-violet-600 bg-violet-50 dark:bg-violet-500/15 dark:text-violet-400' },
           { label: 'Bias Audit', value: activeJob.jdAnalysis ? (activeJob.jdAnalysis.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean') : '—', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-400' },
         ].map((k) => (
           <div key={k.label} className="card p-5">
             <CardWatermark icon={k.icon} />
             <div className="relative flex items-center justify-between gap-2">
-              <span className="label-xs truncate">{k.label}</span>
+              <span className="label-xs whitespace-nowrap">{k.label}</span>
               <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl ${k.color}`}>
                 <k.icon className="h-4 w-4" />
               </span>
@@ -254,7 +254,7 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
                 src={`${import.meta.env.BASE_URL}images/empty-talent-ai.jpg`}
                 alt=""
                 aria-hidden="true"
-                className="mb-2 h-24 w-24 rounded-2xl object-cover opacity-80 mix-blend-multiply dark:opacity-75 dark:mix-blend-normal"
+                className="mb-2 h-24 w-24 rounded-2xl object-cover opacity-85 mix-blend-multiply dark:invert dark:hue-rotate-180 dark:mix-blend-screen dark:opacity-75"
               />
               <p className="text-xs font-medium text-slate-500 dark:text-slate-400">No candidates screened yet for this role.</p>
               <button onClick={() => setActiveTab('resume-screener')} className="btn-primary mt-3 text-xs">
