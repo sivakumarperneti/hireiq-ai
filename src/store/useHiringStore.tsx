@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
-import { createSeededJob } from '../data/sampleData';
+import { createEmptyBooleanConfig, createEmptyJob } from '../data/emptyState';
 import { DEFAULT_AI_CONFIG } from '../services/aiService';
 import {
   AIProviderConfig,
@@ -15,8 +15,9 @@ import {
 } from '../types/hiring';
 import { buildDefaultBooleanFromJD, screenResumeLocally } from '../utils/localAI';
 
-const STORAGE_KEY_JOBS = 'hireiq_jobs_v2';
-const STORAGE_KEY_ACTIVE = 'hireiq_active_job_v1';
+// Bumped to v3 so prior browsers with inbuilt sample/demo data start completely clean
+const STORAGE_KEY_JOBS = 'hireiq_jobs_v3';
+const STORAGE_KEY_ACTIVE = 'hireiq_active_job_v3';
 const STORAGE_KEY_AI = 'hireiq_ai_config_v1';
 const STORAGE_KEY_THEME = 'hireiq_theme_v1';
 
@@ -41,7 +42,7 @@ interface HiringContextValue {
   deleteCandidate: (candidateId: string) => void;
   addAgentMessage: (msg: AgentMessage) => void;
   clearAgentMessages: () => void;
-  resetDemoData: () => void;
+  clearWorkspace: () => void;
   aiConfig: AIProviderConfig;
   setAIConfig: (next: AIProviderConfig) => void;
   darkMode: boolean;
@@ -64,26 +65,30 @@ function loadJSON<T>(key: string, fallback: T): T {
 
 export function HiringProvider({ children }: { children: React.ReactNode }) {
   const [jobs, setJobs] = useState<JobRequisition[]>(() => {
+    // Purge legacy demo storage keys once
+    try {
+      localStorage.removeItem('hireiq_jobs_v1');
+      localStorage.removeItem('hireiq_jobs_v2');
+      localStorage.removeItem('hireiq_active_job_v1');
+    } catch {
+      // ignore
+    }
     const saved = loadJSON<JobRequisition[]>(STORAGE_KEY_JOBS, []);
-    return saved.length > 0 ? saved : [createSeededJob()];
+    return saved.length > 0 ? saved : [createEmptyJob()];
   });
 
   const [activeJobId, setActiveJobId] = useState<string>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_ACTIVE);
-    return saved || '';
+    return localStorage.getItem(STORAGE_KEY_ACTIVE) || '';
   });
 
-  const [activeTab, setActiveTab] = useState<NavTab>('dashboard');
+  const [activeTab, setActiveTab] = useState<NavTab>('jd-analyzer');
   const [aiConfig, setAIConfigState] = useState<AIProviderConfig>(() => ({
     ...DEFAULT_AI_CONFIG,
     ...loadJSON<Partial<AIProviderConfig>>(STORAGE_KEY_AI, {}),
   }));
 
   const [darkMode, setDarkMode] = useState<boolean>(() => {
-    const saved = localStorage.getItem(STORAGE_KEY_THEME);
-    if (saved === 'dark') return true;
-    if (saved === 'light') return false;
-    return false;
+    return localStorage.getItem(STORAGE_KEY_THEME) === 'dark';
   });
 
   const [toast, setToast] = useState<{ id: number; message: string; type: 'success' | 'info' | 'error' } | null>(null);
@@ -130,37 +135,19 @@ export function HiringProvider({ children }: { children: React.ReactNode }) {
   };
 
   const createJob = (title: string, department: string, rawJD = '') => {
-    const id = `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-    const newJob: JobRequisition = {
-      id,
-      title: title.trim() || 'Untitled Role',
-      department: department.trim() || 'Engineering',
-      status: 'active',
-      createdAt: new Date().toISOString(),
-      rawJD,
-      jdAnalysis: null,
-      booleanConfig: buildDefaultBooleanFromJD(null),
-      rubricWeights: { ...DEFAULT_RUBRIC_WEIGHTS },
-      candidates: [],
-      agentMessages: [
-        {
-          id: `msg_${Date.now()}`,
-          role: 'assistant',
-          createdAt: new Date().toISOString(),
-          content: `New requisition **${title.trim() || 'Untitled Role'}** created! Start by pasting a Job Description in **JD Analyzer** or uploading resumes to screen.`,
-        },
-      ],
-    };
-    setJobs((prev) => [newJob, ...prev]);
-    setActiveJobId(id);
+    const fresh = createEmptyJob(title.trim() || 'New Requisition', department.trim() || 'General', rawJD);
+    fresh.booleanConfig = createEmptyBooleanConfig();
+    fresh.rubricWeights = { ...DEFAULT_RUBRIC_WEIGHTS };
+    setJobs((prev) => [fresh, ...prev]);
+    setActiveJobId(fresh.id);
     setActiveTab('jd-analyzer');
-    showToast(`Created "${newJob.title}"`);
-    return id;
+    showToast(`Created "${fresh.title}"`);
+    return fresh.id;
   };
 
   const deleteJob = (id: string) => {
     if (jobs.length <= 1) {
-      showToast('At least one requisition is required.', 'error');
+      clearWorkspace();
       return;
     }
     const next = jobs.filter((j) => j.id !== id);
@@ -268,18 +255,18 @@ export function HiringProvider({ children }: { children: React.ReactNode }) {
           id: `msg_${Date.now()}`,
           role: 'assistant',
           createdAt: new Date().toISOString(),
-          content: `Conversation cleared. I still have full live context for **${j.title}** and **${j.candidates.length} candidate(s)** — what should we tackle next?`,
+          content: `Conversation cleared. I still have live context for **${j.title}** and **${j.candidates.length} candidate(s)**.`,
         },
       ],
     }));
   };
 
-  const resetDemoData = () => {
-    const seeded = createSeededJob();
-    setJobs([seeded]);
-    setActiveJobId(seeded.id);
-    setActiveTab('dashboard');
-    showToast('Workspace reset to fresh demo data', 'info');
+  const clearWorkspace = () => {
+    const fresh = createEmptyJob();
+    setJobs([fresh]);
+    setActiveJobId(fresh.id);
+    setActiveTab('jd-analyzer');
+    showToast('Workspace cleared', 'info');
   };
 
   return (
@@ -305,7 +292,7 @@ export function HiringProvider({ children }: { children: React.ReactNode }) {
         deleteCandidate,
         addAgentMessage,
         clearAgentMessages,
-        resetDemoData,
+        clearWorkspace,
         aiConfig,
         setAIConfig: setAIConfigState,
         darkMode,

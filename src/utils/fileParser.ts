@@ -45,14 +45,31 @@ export async function parseUploadedFile(file: File): Promise<ParsedFileResult> {
       const loadingTask = pdfjsLib.getDocument({ data: buffer });
       const pdf = await loadingTask.promise;
       const pageTexts: string[] = [];
+
       for (let i = 1; i <= Math.min(pdf.numPages, 15); i++) {
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        const line = content.items
-          .map((item) => ('str' in item ? item.str : ''))
-          .join(' ');
-        pageTexts.push(line);
+        // Reconstruct lines using vertical Y-coordinate jumps so bullets & headers survive cleanly
+        let lastY: number | null = null;
+        const lines: string[] = [];
+        let currentLine = '';
+
+        for (const item of content.items) {
+          if (!('str' in item)) continue;
+          const str = item.str;
+          const y = Array.isArray(item.transform) ? Math.round(item.transform[5]) : null;
+          if (lastY !== null && y !== null && Math.abs(y - lastY) > 4) {
+            if (currentLine.trim()) lines.push(currentLine.trim());
+            currentLine = str;
+          } else {
+            currentLine += currentLine && str && !currentLine.endsWith(' ') && !str.startsWith(' ') ? ` ${str}` : str;
+          }
+          if (y !== null) lastY = y;
+        }
+        if (currentLine.trim()) lines.push(currentLine.trim());
+        pageTexts.push(lines.join('\n'));
       }
+
       const text = normalizeText(pageTexts.join('\n\n'));
       return {
         fileName: file.name,
@@ -61,16 +78,12 @@ export async function parseUploadedFile(file: File): Promise<ParsedFileResult> {
         charCount: text.length,
       };
     } catch (err) {
-      // Fallback: extract printable ASCII/UTF-8 strings if PDF worker fails offline
-      const text = await file.text();
-      const cleaned = text.replace(/[^\x20-\x7E\n]/g, ' ').replace(/\s{3,}/g, ' ').trim();
       throw new Error(
-        `Could not fully parse PDF "${file.name}". Please ensure internet access for the PDF worker or paste the text directly. (${err instanceof Error ? err.message : 'parse error'}) ${cleaned.length > 0 ? '' : ''}`
+        `Could not parse PDF "${file.name}". Please ensure it is a text-based PDF (not a scanned image) or paste the text directly. (${err instanceof Error ? err.message : 'parse error'})`
       );
     }
   }
 
-  // Try plain text fallback
   const fallbackText = await file.text();
   return {
     fileName: file.name,
@@ -83,6 +96,8 @@ export async function parseUploadedFile(file: File): Promise<ParsedFileResult> {
 function normalizeText(raw: string): string {
   return raw
     .replace(/\r\n/g, '\n')
+    .replace(/\(cid:\d+\)/g, '')
+    .replace(/[\u2022\u25CF\u25AA\u25E6\u2023\u2043]/g, '- ')
     .replace(/\t/g, ' ')
     .replace(/[ ]{2,}/g, ' ')
     .replace(/\n{3,}/g, '\n\n')

@@ -3,7 +3,6 @@ import {
   AlertCircle,
   ArrowRight,
   CheckCircle2,
-  FileText,
   Loader2,
   RefreshCw,
   SlidersHorizontal,
@@ -11,7 +10,6 @@ import {
   Upload,
 } from 'lucide-react';
 import { ScoreRing } from '../components/ScoreRing';
-import { SAMPLE_RESUMES } from '../data/sampleData';
 import { screenResumeAgainstJD } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { Candidate, DEFAULT_RUBRIC_WEIGHTS, RubricWeights } from '../types/hiring';
@@ -171,17 +169,6 @@ export function ResumeScreenerView({
             <button onClick={() => fileRef.current?.click()} disabled={screening} className="btn-primary text-xs">
               <Upload className="h-3.5 w-3.5" /> Choose Resume Files
             </button>
-            <button
-              onClick={() => {
-                const sample = SAMPLE_RESUMES[Math.floor(Math.random() * SAMPLE_RESUMES.length)];
-                setCandidateLabel(sample.fileName);
-                setPastedResume(sample.text);
-                showToast(`Loaded sample resume (${sample.fileName})`);
-              }}
-              className="btn-secondary text-xs"
-            >
-              <FileText className="h-3.5 w-3.5" /> Load Sample Resume
-            </button>
           </div>
           <input
             ref={fileRef}
@@ -259,7 +246,10 @@ export function ResumeScreenerView({
                         {c.verdict}
                       </span>
                     </div>
-                    <p className="truncate text-xs text-slate-500">{c.aiSummary}</p>
+                    <p className="truncate text-xs text-slate-500">
+                      {c.matchConfidence}% confidence • Notice: {c.noticePeriodEstimate}
+                      {c.expectedCTC || c.currentCTC ? ` • CTC: ${c.expectedCTC || c.currentCTC}` : ''}
+                    </p>
                   </div>
                   <ArrowRight className="h-4 w-4 shrink-0 text-slate-300" />
                 </button>

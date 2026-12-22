@@ -3,15 +3,18 @@ import {
   AIProviderId,
   AIResultMeta,
   BooleanConfig,
+  BooleanPlatform,
   Candidate,
   JDAnalysis,
   JobRequisition,
   RubricWeights,
+  SkillEvidence,
 } from '../types/hiring';
 import {
   analyzeJDLocally,
   answerAgentLocally,
-  buildDefaultBooleanFromJD,
+  estimateCTCBySeniority,
+  generateBooleanString,
   getVerdictFromScore,
   screenResumeLocally,
 } from '../utils/localAI';
@@ -33,7 +36,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
   {
     id: 'pollinations',
     label: 'Free Open AI (No Key)',
-    tagline: 'Instant zero-signup AI via Pollinations OpenAI-compatible endpoints with smart local fallback.',
+    tagline: 'Instant zero-signup AI via Pollinations OpenAI-compatible endpoints with smart local NLP fallback.',
     requiresKey: false,
     defaultModel: 'openai',
     models: ['openai', 'mistral', 'llama', 'deepseek'],
@@ -133,8 +136,8 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     label: 'Local AI Engine Only',
     tagline: '100% offline in-browser NLP & rubric engine. Zero network calls, instant results.',
     requiresKey: false,
-    defaultModel: 'HireIQ-NLP-v2',
-    models: ['HireIQ-NLP-v2'],
+    defaultModel: 'HireIQ-NLP-v3',
+    models: ['HireIQ-NLP-v3'],
     badge: 'OFFLINE',
   },
 ];
@@ -146,7 +149,7 @@ export const DEFAULT_AI_CONFIG: AIProviderConfig = {
   customBaseUrl: 'http://localhost:11434/v1/chat/completions',
   customModel: 'llama3.2',
   autoFallbackLocal: true,
-  temperature: 0.25,
+  temperature: 0.2,
 };
 
 export function getPreset(provider: AIProviderId): ProviderPreset {
@@ -165,7 +168,6 @@ interface ChatMessage {
 
 function extractJsonObject<T>(raw: string): T | null {
   const trimmed = raw.trim();
-  // Remove markdown code fences if present
   const fenceMatch = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
   const candidate = fenceMatch ? fenceMatch[1].trim() : trimmed;
   try {
@@ -174,8 +176,9 @@ function extractJsonObject<T>(raw: string): T | null {
     const start = candidate.indexOf('{');
     const end = candidate.lastIndexOf('}');
     if (start !== -1 && end > start) {
+      const slice = candidate.slice(start, end + 1).replace(/,\s*([}\]])/g, '$1');
       try {
-        return JSON.parse(candidate.slice(start, end + 1)) as T;
+        return JSON.parse(slice) as T;
       } catch {
         return null;
       }
@@ -184,7 +187,7 @@ function extractJsonObject<T>(raw: string): T | null {
   }
 }
 
-async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 28000): Promise<Response> {
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 30000): Promise<Response> {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -197,7 +200,7 @@ async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs = 2
 async function callLLM(
   messages: ChatMessage[],
   config: AIProviderConfig,
-  options?: { maxTokens?: number; timeoutMs?: number }
+  options?: { maxTokens?: number; timeoutMs?: number; jsonMode?: boolean }
 ): Promise<{ text: string; meta: AIResultMeta }> {
   const start = Date.now();
   const preset = getPreset(config.provider);
@@ -207,7 +210,7 @@ async function callLLM(
     throw new Error('LOCAL_ONLY');
   }
 
-  // Anthropic uses its own Messages API format
+  // Anthropic Messages API
   if (config.provider === 'anthropic') {
     const apiKey = config.apiKeys.anthropic?.trim();
     if (!apiKey) throw new Error('Anthropic API key is missing. Add it in AI Settings.');
@@ -228,13 +231,13 @@ async function callLLM(
         },
         body: JSON.stringify({
           model,
-          max_tokens: options?.maxTokens || 2048,
+          max_tokens: options?.maxTokens || 2400,
           temperature: config.temperature,
           system: systemMsg,
           messages: convMessages,
         }),
       },
-      options?.timeoutMs || 30000
+      options?.timeoutMs || 35000
     );
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
@@ -245,16 +248,11 @@ async function callLLM(
     if (!content) throw new Error('Empty response from Anthropic.');
     return {
       text: content,
-      meta: {
-        engine: 'byok-ai',
-        providerLabel: preset.label,
-        model,
-        latencyMs: Date.now() - start,
-      },
+      meta: { engine: 'byok-ai', providerLabel: preset.label, model, latencyMs: Date.now() - start },
     };
   }
 
-  // Pollinations free no-key provider (tries primary + backup OpenAI-compatible endpoints)
+  // Free Open AI (Pollinations OpenAI-compatible endpoints)
   if (config.provider === 'pollinations') {
     const endpoints = [
       'https://text.pollinations.ai/openai',
@@ -272,10 +270,33 @@ async function callLLM(
               model: model || 'openai',
               messages,
               temperature: config.temperature,
+              ...(options?.jsonMode ? { response_format: { type: 'json_object' } } : {}),
             }),
           },
-          options?.timeoutMs || 26000
+          options?.timeoutMs || 32000
         );
+        if (!res.ok && options?.jsonMode) {
+          // Retry without response_format in case endpoint rejects it
+          const retry = await fetchWithTimeout(
+            url,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ model: model || 'openai', messages, temperature: config.temperature }),
+            },
+            options?.timeoutMs || 32000
+          );
+          if (retry.ok) {
+            const d = await retry.json();
+            const c = d?.choices?.[0]?.message?.content;
+            if (typeof c === 'string' && c.trim()) {
+              return {
+                text: c,
+                meta: { engine: 'live-free-ai', providerLabel: 'Free Open AI', model: d?.model || model, latencyMs: Date.now() - start },
+              };
+            }
+          }
+        }
         if (!res.ok) {
           lastError = new Error(`HTTP ${res.status}`);
           continue;
@@ -285,12 +306,7 @@ async function callLLM(
         if (typeof content === 'string' && content.trim().length > 0) {
           return {
             text: content,
-            meta: {
-              engine: 'live-free-ai',
-              providerLabel: 'Free Open AI',
-              model: data?.model || model,
-              latencyMs: Date.now() - start,
-            },
+            meta: { engine: 'live-free-ai', providerLabel: 'Free Open AI', model: data?.model || model, latencyMs: Date.now() - start },
           };
         }
       } catch (err) {
@@ -300,7 +316,7 @@ async function callLLM(
     throw new Error(`Free Open AI unavailable: ${lastError instanceof Error ? lastError.message : 'network error'}`);
   }
 
-  // Standard OpenAI-compatible providers (OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Custom)
+  // OpenAI-compatible BYOK providers (OpenAI, Gemini, Groq, OpenRouter, DeepSeek, Custom)
   let baseUrl = preset.baseUrl || '';
   if (config.provider === 'custom') {
     baseUrl = config.customBaseUrl.trim();
@@ -320,21 +336,27 @@ async function callLLM(
     headers['X-Title'] = 'HireIQ AI';
   }
 
-  const res = await fetchWithTimeout(
-    baseUrl,
-    {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model,
-        messages,
-        temperature: config.temperature,
-        max_tokens: options?.maxTokens || 2200,
-      }),
-    },
-    options?.timeoutMs || 30000
-  );
+  const makeReq = (withJsonMode: boolean) =>
+    fetchWithTimeout(
+      baseUrl,
+      {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages,
+          temperature: config.temperature,
+          max_tokens: options?.maxTokens || 2400,
+          ...(withJsonMode ? { response_format: { type: 'json_object' } } : {}),
+        }),
+      },
+      options?.timeoutMs || 35000
+    );
 
+  let res = await makeReq(Boolean(options?.jsonMode));
+  if (!res.ok && options?.jsonMode && res.status === 400) {
+    res = await makeReq(false);
+  }
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
     throw new Error(`${preset.label} HTTP ${res.status}: ${errText.slice(0, 180)}`);
@@ -344,12 +366,7 @@ async function callLLM(
   if (!content) throw new Error(`Empty response from ${preset.label}.`);
   return {
     text: content,
-    meta: {
-      engine: 'byok-ai',
-      providerLabel: preset.label,
-      model: data?.model || model,
-      latencyMs: Date.now() - start,
-    },
+    meta: { engine: 'byok-ai', providerLabel: preset.label, model: data?.model || model, latencyMs: Date.now() - start },
   };
 }
 
@@ -387,17 +404,22 @@ export async function analyzeJobDescription(rawJD: string, config: AIProviderCon
 
   if (config.provider === 'local') return baseline;
 
-  const prompt = `You are a Principal Technical Recruiter and EEOC Compliance Auditor. Analyze the following Job Description and return ONLY a valid JSON object (no markdown commentary) matching this schema:
+  const prompt = `You are a Principal Technical & Executive Recruiter specializing in the Indian and global talent markets.
+Carefully dissect the Job Description below. Do NOT hallucinate facts not present in the JD (except estimating a realistic Indian market CTC band in ₹ LPA if omitted, clearly marked "(Est.)").
+Convert any compensation/salary figures into Indian Rupees (₹ LPA / ₹ Cr) format. If the JD already specifies a ₹ CTC range, preserve it accurately.
+
+Return ONLY a valid JSON object matching this exact schema:
 {
   "title": string,
   "department": string,
   "seniority": string,
-  "employmentType": string,
+  "employmentType": "Full-Time" | "Contract" | "Part-Time" | "Internship",
   "location": string,
   "workMode": "Remote" | "Hybrid" | "On-site" | "Flexible",
   "experienceMin": number,
   "experienceMax": number,
-  "salaryRange": string,
+  "ctcRange": string,
+  "noticePeriodPreference": string,
   "summary": string,
   "qualityScore": number,
   "inclusivityScore": number,
@@ -406,46 +428,65 @@ export async function analyzeJobDescription(rawJD: string, config: AIProviderCon
   "mustHaveSkills": string[],
   "niceToHaveSkills": string[],
   "domainKeywords": string[],
+  "educationRequirements": string[],
   "responsibilities": string[],
   "qualifications": string[],
   "benefits": string[],
   "redFlags": string[],
   "recommendations": string[],
   "suggestedTitles": string[],
-  "interviewQuestions": [{"question": string, "category": "Technical"|"Behavioral"|"System Design"|"Culture Fit", "signal": string}],
-  "rewrittenSummary": string
+  "interviewQuestions": [
+    {"question": string, "category": "Technical"|"Behavioral"|"System Design"|"Culture Fit", "signal": string}
+  ]
 }
+
+Rules:
+- Separate strictly required Day-1 skills into "mustHaveSkills" (include domain-specific tools/certs even outside software engineering).
+- Put learnable/bonus items into "niceToHaveSkills".
+- "suggestedTitles" must contain 4-6 realistic alternate job titles used on LinkedIn & Naukri for Boolean search.
+- Provide 5 sharp, role-specific "interviewQuestions" with concrete "signal" descriptions of what strong answers include.
+- Never repeat the seniority word twice in "summary".
 
 Job Description:
 """
-${rawJD.slice(0, 6500)}
+${rawJD.slice(0, 7500)}
 """`;
 
   try {
     const res = await callLLM(
       [
-        { role: 'system', content: 'Return strict valid JSON only. Never invent fake markdown wrapping outside JSON.' },
+        { role: 'system', content: 'Return strict valid JSON only. Express all compensation/CTC in Indian Rupees (₹ LPA / ₹ Cr). Zero hallucination.' },
         { role: 'user', content: prompt },
       ],
       config,
-      { maxTokens: 2200, timeoutMs: 28000 }
+      { maxTokens: 2600, timeoutMs: 32000, jsonMode: true }
     );
     const parsed = extractJsonObject<Partial<JDAnalysis>>(res.text);
-    if (!parsed || !parsed.title) {
-      throw new Error('AI returned unstructured JSON');
-    }
+    if (!parsed || !parsed.title) throw new Error('AI returned unstructured JSON');
+
+    const ctcRaw = parsed.ctcRange || baseline.ctcRange;
+    const normalizedCTC = /₹|lpa|cr|lakh/i.test(ctcRaw) ? ctcRaw : estimateCTCBySeniority(parsed.seniority || baseline.seniority);
+
     return {
       ...baseline,
       ...parsed,
-      biasFlags: baseline.biasFlags, // Always include deterministic EEOC term scanner
+      ctcRange: normalizedCTC,
+      noticePeriodPreference: parsed.noticePeriodPreference || baseline.noticePeriodPreference,
+      biasFlags: baseline.biasFlags, // Always run deterministic bias scanner too
       qualityScore: clamp(parsed.qualityScore ?? baseline.qualityScore, 0, 100),
       inclusivityScore: clamp(parsed.inclusivityScore ?? baseline.inclusivityScore, 0, 100),
       clarityScore: clamp(parsed.clarityScore ?? baseline.clarityScore, 0, 100),
       completenessScore: clamp(parsed.completenessScore ?? baseline.completenessScore, 0, 100),
-      mustHaveSkills: Array.isArray(parsed.mustHaveSkills) && parsed.mustHaveSkills.length ? parsed.mustHaveSkills.slice(0, 12) : baseline.mustHaveSkills,
-      niceToHaveSkills: Array.isArray(parsed.niceToHaveSkills) ? parsed.niceToHaveSkills.slice(0, 10) : baseline.niceToHaveSkills,
-      responsibilities: Array.isArray(parsed.responsibilities) && parsed.responsibilities.length ? parsed.responsibilities.slice(0, 8) : baseline.responsibilities,
-      qualifications: Array.isArray(parsed.qualifications) && parsed.qualifications.length ? parsed.qualifications.slice(0, 8) : baseline.qualifications,
+      mustHaveSkills: cleanStringList(parsed.mustHaveSkills, 14) || baseline.mustHaveSkills,
+      niceToHaveSkills: cleanStringList(parsed.niceToHaveSkills, 10) || baseline.niceToHaveSkills,
+      domainKeywords: cleanStringList(parsed.domainKeywords, 8) || baseline.domainKeywords,
+      educationRequirements: cleanStringList(parsed.educationRequirements, 6) || baseline.educationRequirements,
+      responsibilities: cleanStringList(parsed.responsibilities, 10) || baseline.responsibilities,
+      qualifications: cleanStringList(parsed.qualifications, 10) || baseline.qualifications,
+      benefits: cleanStringList(parsed.benefits, 8) || baseline.benefits,
+      redFlags: cleanStringList(parsed.redFlags, 6) || baseline.redFlags,
+      recommendations: cleanStringList(parsed.recommendations, 6) || baseline.recommendations,
+      suggestedTitles: cleanStringList(parsed.suggestedTitles, 6) || baseline.suggestedTitles,
       interviewQuestions: Array.isArray(parsed.interviewQuestions) && parsed.interviewQuestions.length ? parsed.interviewQuestions.slice(0, 6) : baseline.interviewQuestions,
       analyzedAt: new Date().toISOString(),
       meta: res.meta,
@@ -454,10 +495,7 @@ ${rawJD.slice(0, 6500)}
     if (!config.autoFallbackLocal) throw err;
     return {
       ...baseline,
-      meta: {
-        ...baseline.meta,
-        note: `Fallback to Local AI (${err instanceof Error ? err.message : 'unavailable'})`,
-      },
+      meta: { ...baseline.meta, note: `Fallback to Local AI (${err instanceof Error ? err.message : 'unavailable'})` },
     };
   }
 }
@@ -467,14 +505,14 @@ export async function rewriteInclusiveJD(rawJD: string, jd: JDAnalysis, config: 
     try {
       const res = await callLLM(
         [
-          { role: 'system', content: 'You are an expert inclusive talent marketer. Rewrite job descriptions clearly, concisely, and free of bias.' },
+          { role: 'system', content: 'You are an expert inclusive talent marketer. Express compensation/CTC in Indian Rupees (₹ LPA / ₹ Cr).' },
           {
             role: 'user',
-            content: `Rewrite this Job Description to score 95+/100 for clarity, inclusivity, and candidate conversion. Keep it structured with clean markdown sections (Overview, First 90-Day Impact, Core Requirements, Nice-to-Have, Compensation & Benefits). Fix these flagged bias items: ${jd.biasFlags.map((b) => b.term).join(', ') || 'none'}.\n\nOriginal JD:\n${rawJD.slice(0, 4500)}`,
+            content: `Rewrite this Job Description to score 95+/100 for clarity, inclusivity, and high candidate conversion. Use clean markdown sections (Overview, First 90-Day Impact, Must-Have Requirements, Good-to-Have, CTC & Benefits, Notice Period & Process). Show CTC in ₹ LPA. Fix these flagged bias terms: ${jd.biasFlags.map((b) => b.term).join(', ') || 'none'}.\n\nOriginal JD:\n${rawJD.slice(0, 5000)}`,
           },
         ],
         config,
-        { maxTokens: 1600, timeoutMs: 28000 }
+        { maxTokens: 1800, timeoutMs: 32000 }
       );
       return res;
     } catch (err) {
@@ -482,69 +520,128 @@ export async function rewriteInclusiveJD(rawJD: string, jd: JDAnalysis, config: 
     }
   }
 
-  let cleaned = rawJD;
-  for (const flag of jd.biasFlags) {
-    const re = new RegExp(flag.term, 'gi');
-    cleaned = cleaned.replace(re, flag.suggestion.split('/')[0].trim());
-  }
   const text = [
     `## ${jd.title} — ${jd.department}`,
-    `**Location:** ${jd.location} (${jd.workMode}) | **Type:** ${jd.employmentType} | **Compensation:** ${jd.salaryRange}`,
+    `**Location:** ${jd.location} (${jd.workMode}) | **Type:** ${jd.employmentType} | **CTC:** ${jd.ctcRange} | **Notice Period:** ${jd.noticePeriodPreference}`,
     '',
     `### About the Role`,
-    `We are looking for a thoughtful, outcomes-driven **${jd.title}** (${jd.experienceMin}–${jd.experienceMax} years of relevant experience or equivalent impact) to join our ${jd.department} team.`,
+    `We are looking for a thoughtful, outcomes-driven **${jd.title}** (${jd.experienceMin}–${jd.experienceMax} years of relevant experience or equivalent demonstrated impact) to join our ${jd.department} team.`,
     '',
     `### Key Responsibilities & Impact`,
     ...jd.responsibilities.map((r) => `- ${r}`),
     '',
     `### Core Requirements (Must-Have)`,
-    ...jd.mustHaveSkills.slice(0, 7).map((s) => `- Hands-on proficiency with **${s}**`),
+    ...jd.mustHaveSkills.slice(0, 8).map((s) => `- Hands-on proficiency with **${s}**`),
     '',
     `### Nice-to-Have (Learnable On the Job)`,
-    ...(jd.niceToHaveSkills.length ? jd.niceToHaveSkills.map((s) => `- Familiarity with ${s}`) : ['- Experience shipping high-scale B2B SaaS products']),
+    ...(jd.niceToHaveSkills.length ? jd.niceToHaveSkills.map((s) => `- Exposure to ${s}`) : ['- Familiarity with modern workflows and collaboration tools']),
     '',
-    `### What We Offer`,
-    ...jd.benefits.map((b) => `- ${b}`),
+    `### Compensation & Benefits`,
+    `- **CTC Band:** ${jd.ctcRange}`,
+    ...(jd.benefits.length ? jd.benefits.map((b) => `- ${b}`) : ['- Competitive benefits package & growth opportunities']),
     '',
-    `*We welcome applicants from all backgrounds. Even if you don't meet 100% of the listed qualifications, we encourage you to apply.*`,
+    `*We welcome applicants from all backgrounds. Even if you don't meet 100% of listed criteria, we encourage you to apply.*`,
   ].join('\n');
 
   return {
     text,
-    meta: {
-      engine: 'local-engine',
-      providerLabel: 'Local AI Engine',
-      model: 'HireIQ-Rewriter-v2',
-      latencyMs: 12,
-    },
+    meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-Rewriter-v3', latencyMs: 12 },
   };
 }
 
-export async function expandBooleanWithAI(
+/**
+ * Generates platform-native, AI-tuned Boolean strings for LinkedIn, Naukri Resdex, Google X-Ray & Indeed
+ * while also expanding recruiter chips (titles, synonyms, exclusions).
+ */
+export async function generateAIBooleanPack(
   config: BooleanConfig,
-  jdTitle: string,
+  jd: JDAnalysis | null,
+  fallbackTitle: string,
   aiConfig: AIProviderConfig
-): Promise<{ titles: string[]; mustHave: string[]; optionalSkills: string[]; exclude: string[]; meta: AIResultMeta }> {
+): Promise<{
+  titles: string[];
+  mustHave: string[];
+  optionalSkills: string[];
+  exclude: string[];
+  aiGeneratedStrings: Partial<Record<BooleanPlatform, string>>;
+  aiNotes: string;
+  meta: AIResultMeta;
+}> {
+  const roleName = jd?.title || fallbackTitle || 'Target Role';
+
   if (aiConfig.provider !== 'local') {
+    const prompt = `You are a Master Technical & Corporate Sourcer specializing in LinkedIn Recruiter, Naukri Resdex, Google X-Ray, and Indeed.
+Generate precision-crafted, syntax-valid Boolean search strings for this role.
+
+Role: ${roleName}
+Department: ${jd?.department || 'General'}
+Experience: ${jd ? `${jd.experienceMin}-${jd.experienceMax} yrs` : 'Not specified'}
+Strictness: ${config.strictness} (strict = tight AND matching, balanced = high signal + good volume, broad = maximum recall)
+Include synonyms: ${config.includeSynonyms}
+Open to Work boost: ${config.openToWorkBoost}
+Immediate Joiner / Notice Period boost: ${config.immediateJoinerBoost}
+Current Titles: ${config.titles.join(', ') || roleName}
+Must-Have Skills: ${config.mustHave.join(', ') || jd?.mustHaveSkills.join(', ') || 'derive from role'}
+Optional Skills: ${config.optionalSkills.join(', ') || jd?.niceToHaveSkills.join(', ') || 'none'}
+Locations: ${config.locations.join(', ') || jd?.location || 'any'}
+Exclude: ${config.exclude.join(', ') || 'intern, recruiter, trainer'}
+
+Return ONLY valid JSON:
+{
+  "titles": string[],
+  "mustHave": string[],
+  "optionalSkills": string[],
+  "exclude": string[],
+  "strings": {
+    "linkedin": string,
+    "naukri": string,
+    "xray-linkedin": string,
+    "xray-github": string,
+    "indeed": string
+  },
+  "notes": string
+}
+
+Syntax rules:
+- Use UPPERCASE AND, OR, NOT with perfectly balanced parentheses and quotes.
+- "naukri": concise Resdex Boolean (under 350 chars), NO site: operator, include common Indian title/skill variations.
+- "xray-linkedin": start with site:linkedin.com/in/ and exclude -intitle:jobs -inurl:dir.
+- "xray-github": start with site:github.com (or relevant portfolio domain for non-engineering roles) with -inurl:tab -inurl:issues.
+- "indeed": use title:(...) and minus exclusions.
+- Add 2-4 high-signal alternate titles and synonyms.`;
+
     try {
       const res = await callLLM(
         [
-          { role: 'system', content: 'Return strict JSON only with arrays of short sourcing keywords.' },
-          {
-            role: 'user',
-            content: `As a master technical sourcer, expand these Boolean search terms for "${jdTitle}". Current titles: ${config.titles.join(', ')}. Must-have: ${config.mustHave.join(', ')}. Return ONLY JSON: {"titles": string[], "mustHave": string[], "optionalSkills": string[], "exclude": string[]} adding 3-5 realistic alternate titles, high-signal synonyms/adjacent skills, and smart negative exclusions (no duplicates).`,
-          },
+          { role: 'system', content: 'Return strict valid JSON only with syntactically valid Boolean queries.' },
+          { role: 'user', content: prompt },
         ],
         aiConfig,
-        { maxTokens: 600, timeoutMs: 20000 }
+        { maxTokens: 1600, timeoutMs: 28000, jsonMode: true }
       );
-      const parsed = extractJsonObject<{ titles?: string[]; mustHave?: string[]; optionalSkills?: string[]; exclude?: string[] }>(res.text);
-      if (parsed) {
+      const parsed = extractJsonObject<{
+        titles?: string[];
+        mustHave?: string[];
+        optionalSkills?: string[];
+        exclude?: string[];
+        strings?: Partial<Record<BooleanPlatform, string>>;
+        notes?: string;
+      }>(res.text);
+
+      if (parsed && parsed.strings) {
         return {
           titles: mergeUnique(config.titles, parsed.titles || [], 8),
           mustHave: mergeUnique(config.mustHave, parsed.mustHave || [], 10),
           optionalSkills: mergeUnique(config.optionalSkills, parsed.optionalSkills || [], 10),
           exclude: mergeUnique(config.exclude, parsed.exclude || [], 8),
+          aiGeneratedStrings: {
+            linkedin: parsed.strings.linkedin || generateBooleanString(config, 'linkedin'),
+            naukri: parsed.strings.naukri || generateBooleanString(config, 'naukri'),
+            'xray-linkedin': parsed.strings['xray-linkedin'] || generateBooleanString(config, 'xray-linkedin'),
+            'xray-github': parsed.strings['xray-github'] || generateBooleanString(config, 'xray-github'),
+            indeed: parsed.strings.indeed || generateBooleanString(config, 'indeed'),
+          },
+          aiNotes: parsed.notes || 'AI crafted platform-native Boolean queries with synonym expansion.',
           meta: res.meta,
         };
       }
@@ -553,19 +650,51 @@ export async function expandBooleanWithAI(
     }
   }
 
-  const base = buildDefaultBooleanFromJD(null);
-  return {
-    titles: mergeUnique(config.titles, [`Lead ${jdTitle.replace(/Senior|Staff|Lead/i, '').trim()}`, jdTitle.replace(/Engineer/i, 'Architect').replace(/Developer/i, 'Engineer')], 8),
-    mustHave: config.mustHave,
-    optionalSkills: mergeUnique(config.optionalSkills, base.optionalSkills, 10),
-    exclude: mergeUnique(config.exclude, ['intern', 'recruiter', 'agency', 'staffing', 'contractor'], 8),
-    meta: {
-      engine: 'local-engine',
-      providerLabel: 'Local AI Engine',
-      model: 'HireIQ-Sourcer-v2',
-      latencyMs: 8,
-    },
+  // Smart local expansion fallback
+  const nextTitles = mergeUnique(config.titles, jd?.suggestedTitles || [roleName], 8);
+  const nextMust = mergeUnique(config.mustHave, jd?.mustHaveSkills || [], 10);
+  const nextOpt = mergeUnique(config.optionalSkills, jd?.niceToHaveSkills || [], 10);
+  const nextExclude = mergeUnique(config.exclude, ['intern', 'fresher', 'recruiter', 'agency', 'trainer'], 8);
+  const updatedCfg: BooleanConfig = {
+    ...config,
+    titles: nextTitles,
+    mustHave: nextMust,
+    optionalSkills: nextOpt,
+    exclude: nextExclude,
+    aiGeneratedStrings: {},
   };
+
+  return {
+    titles: nextTitles,
+    mustHave: nextMust,
+    optionalSkills: nextOpt,
+    exclude: nextExclude,
+    aiGeneratedStrings: {
+      linkedin: generateBooleanString(updatedCfg, 'linkedin'),
+      naukri: generateBooleanString(updatedCfg, 'naukri'),
+      'xray-linkedin': generateBooleanString(updatedCfg, 'xray-linkedin'),
+      'xray-github': generateBooleanString(updatedCfg, 'xray-github'),
+      indeed: generateBooleanString(updatedCfg, 'indeed'),
+    },
+    aiNotes: 'Built locally with synonym expansion and syntax linting. Enable Live Free AI or BYOK for deeper contextual Boolean tuning.',
+    meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-Sourcer-v3', latencyMs: 12 },
+  };
+}
+
+/**
+ * Verifies an AI-quoted evidence snippet really appears in the resume (prevents hallucinated citations).
+ */
+function verifyQuoteInResume(quote: string | undefined, resumeText: string): boolean {
+  if (!quote || quote.trim().length < 8) return false;
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const qNorm = norm(quote);
+  const rNorm = norm(resumeText);
+  if (rNorm.includes(qNorm.slice(0, Math.min(45, qNorm.length)))) return true;
+  // Check if at least 60% of meaningful quote words appear in resume
+  const words = qNorm.split(' ').filter((w) => w.length > 3);
+  if (words.length < 3) return false;
+  const hits = words.filter((w) => rNorm.includes(w)).length;
+  return hits / words.length >= 0.65;
 }
 
 export async function screenResumeAgainstJD(params: {
@@ -582,7 +711,8 @@ export async function screenResumeAgainstJD(params: {
 
   if (config.provider === 'local') return baseline;
 
-  const prompt = `You are a Principal Recruiter running an objective, bias-free, explainable resume screen. Score this candidate strictly out of 100 points using these EXACT max weights:
+  const prompt = `You are a Principal Recruiter running an objective, bias-free, evidence-backed resume screen for a real hiring pipeline.
+Score this candidate strictly out of 100 points using these EXACT max weights:
 - skills: max ${weights.skills} pts
 - experience: max ${weights.experience} pts
 - domain: max ${weights.domain} pts
@@ -590,9 +720,18 @@ export async function screenResumeAgainstJD(params: {
 - impact: max ${weights.impact} pts
 - presentation: max ${weights.presentation} pts
 
-JD Title: ${jdAnalysis.title} (${jdAnalysis.seniority}, ${jdAnalysis.experienceMin}-${jdAnalysis.experienceMax} yrs)
-Must-Have Skills: ${jdAnalysis.mustHaveSkills.join(', ')}
-Nice-to-Have Skills: ${jdAnalysis.niceToHaveSkills.join(', ')}
+TARGET JD:
+- Title: ${jdAnalysis.title} (${jdAnalysis.seniority}, ${jdAnalysis.experienceMin}-${jdAnalysis.experienceMax} yrs)
+- Target CTC: ${jdAnalysis.ctcRange}
+- Target Notice Period: ${jdAnalysis.noticePeriodPreference}
+- Must-Have Skills: ${jdAnalysis.mustHaveSkills.join(', ')}
+- Nice-to-Have Skills: ${jdAnalysis.niceToHaveSkills.join(', ')}
+
+CRITICAL RULES:
+1. Ground EVERY score, claim, and quote verbatim in the resume text below. Do NOT invent skills, companies, CTC, or quotes.
+2. Express CTC in Indian Rupees (₹ LPA / ₹ Cr) if mentioned in the resume, otherwise return null.
+3. For each JD skill (must-have and nice-to-have), mark status as "met", "partial" (transferable/adjacent), or "missing", and copy a SHORT verbatim quote from the resume as evidence.
+4. Call out real gaps, career transitions, short stints, or missing mandatory skills honestly.
 
 Return ONLY valid JSON:
 {
@@ -602,6 +741,11 @@ Return ONLY valid JSON:
   "yearsExperience": number,
   "location": string,
   "education": string,
+  "currentCTC": string | null,
+  "expectedCTC": string | null,
+  "noticePeriodEstimate": string,
+  "ctcAlignment": string,
+  "matchConfidence": number,
   "breakdown": [
     {"key": "skills", "label": "Core & Required Skills", "score": number, "maxScore": ${weights.skills}, "rationale": string},
     {"key": "experience", "label": "Relevant Experience", "score": number, "maxScore": ${weights.experience}, "rationale": string},
@@ -610,28 +754,29 @@ Return ONLY valid JSON:
     {"key": "impact", "label": "Quantified Impact", "score": number, "maxScore": ${weights.impact}, "rationale": string},
     {"key": "presentation", "label": "Resume Clarity & Signals", "score": number, "maxScore": ${weights.presentation}, "rationale": string}
   ],
+  "skillEvidence": [
+    {"skill": string, "status": "met"|"partial"|"missing", "importance": "must-have"|"nice-to-have", "evidence": string, "confidence": number}
+  ],
   "strengths": string[],
   "gapsAndFlags": string[],
+  "keyAchievements": string[],
   "aiSummary": string,
-  "interviewFocus": string[],
-  "salaryAlignment": string,
-  "matchedSkills": string[],
-  "missingSkills": string[]
+  "interviewFocus": string[]
 }
 
-Resume:
+RESUME TEXT:
 """
-${rawResumeText.slice(0, 6500)}
+${rawResumeText.slice(0, 7500)}
 """`;
 
   try {
     const res = await callLLM(
       [
-        { role: 'system', content: 'Return strict valid JSON only. Ground every claim in the provided resume text.' },
+        { role: 'system', content: 'Return strict valid JSON only. Zero hallucinations. All CTC values in Indian Rupees (₹ LPA / ₹ Cr).' },
         { role: 'user', content: prompt },
       ],
       config,
-      { maxTokens: 2000, timeoutMs: 28000 }
+      { maxTokens: 2400, timeoutMs: 35000, jsonMode: true }
     );
     const parsed = extractJsonObject<Partial<Candidate>>(res.text);
     if (!parsed || !Array.isArray(parsed.breakdown) || parsed.breakdown.length < 4) {
@@ -650,35 +795,60 @@ ${rawResumeText.slice(0, 6500)}
     const totalScore = clamp(sanitizedBreakdown.reduce((sum, b) => sum + b.score, 0), 0, 100);
     const verdict = getVerdictFromScore(totalScore);
 
+    // Merge & verify AI skill evidence against actual resume text (prevents hallucinated quotes!)
+    const mergedEvidence: SkillEvidence[] = baseline.skillEvidence.map((localEv) => {
+      const aiEv = Array.isArray(parsed.skillEvidence)
+        ? parsed.skillEvidence.find((e) => e.skill?.toLowerCase() === localEv.skill.toLowerCase())
+        : undefined;
+      if (!aiEv) return localEv;
+      const quoteValid = verifyQuoteInResume(aiEv.evidence, rawResumeText);
+      const status = aiEv.status === 'met' || aiEv.status === 'partial' || aiEv.status === 'missing' ? aiEv.status : localEv.status;
+      return {
+        skill: localEv.skill,
+        importance: localEv.importance,
+        status: quoteValid ? status : localEv.status,
+        evidence: quoteValid ? aiEv.evidence : localEv.evidence,
+        confidence: clamp(Math.round(Number(aiEv.confidence) || (quoteValid ? 92 : 70)), 30, 99),
+      };
+    });
+
+    const matchedSkills = mergedEvidence.filter((s) => s.status === 'met').map((s) => s.skill);
+    const partialSkills = mergedEvidence.filter((s) => s.status === 'partial').map((s) => s.skill);
+    const missingSkills = mergedEvidence.filter((s) => s.status === 'missing').map((s) => s.skill);
+
     return {
       ...baseline,
       name: parsed.name || baseline.name,
       currentTitle: parsed.currentTitle || baseline.currentTitle,
       currentCompany: parsed.currentCompany || baseline.currentCompany,
-      yearsExperience: typeof parsed.yearsExperience === 'number' ? parsed.yearsExperience : baseline.yearsExperience,
+      yearsExperience: typeof parsed.yearsExperience === 'number' && parsed.yearsExperience >= 0 ? parsed.yearsExperience : baseline.yearsExperience,
       location: parsed.location || baseline.location,
       education: parsed.education || baseline.education,
+      currentCTC: parsed.currentCTC || baseline.currentCTC,
+      expectedCTC: parsed.expectedCTC || baseline.expectedCTC,
+      noticePeriodEstimate: parsed.noticePeriodEstimate || baseline.noticePeriodEstimate,
+      ctcAlignment: parsed.ctcAlignment || baseline.ctcAlignment,
+      matchConfidence: clamp(Math.round(Number(parsed.matchConfidence) || baseline.matchConfidence), 40, 99),
       breakdown: sanitizedBreakdown,
+      skillEvidence: mergedEvidence,
+      matchedSkills,
+      partialSkills,
+      missingSkills,
       totalScore,
       verdict,
       stage: totalScore >= 78 ? 'shortlisted' : 'screened',
-      strengths: Array.isArray(parsed.strengths) && parsed.strengths.length ? parsed.strengths.slice(0, 5) : baseline.strengths,
-      gapsAndFlags: Array.isArray(parsed.gapsAndFlags) ? parsed.gapsAndFlags.slice(0, 5) : baseline.gapsAndFlags,
+      strengths: cleanStringList(parsed.strengths, 5) || baseline.strengths,
+      gapsAndFlags: cleanStringList(parsed.gapsAndFlags, 5) || baseline.gapsAndFlags,
+      keyAchievements: cleanStringList(parsed.keyAchievements, 5) || baseline.keyAchievements,
       aiSummary: parsed.aiSummary || baseline.aiSummary,
-      interviewFocus: Array.isArray(parsed.interviewFocus) && parsed.interviewFocus.length ? parsed.interviewFocus.slice(0, 4) : baseline.interviewFocus,
-      salaryAlignment: parsed.salaryAlignment || baseline.salaryAlignment,
-      matchedSkills: Array.isArray(parsed.matchedSkills) && parsed.matchedSkills.length ? parsed.matchedSkills : baseline.matchedSkills,
-      missingSkills: Array.isArray(parsed.missingSkills) ? parsed.missingSkills : baseline.missingSkills,
+      interviewFocus: cleanStringList(parsed.interviewFocus, 4) || baseline.interviewFocus,
       meta: res.meta,
     };
   } catch (err) {
     if (!config.autoFallbackLocal) throw err;
     return {
       ...baseline,
-      meta: {
-        ...baseline.meta,
-        note: `Fallback to Local AI (${err instanceof Error ? err.message : 'unavailable'})`,
-      },
+      meta: { ...baseline.meta, note: `Fallback to Local AI (${err instanceof Error ? err.message : 'unavailable'})` },
     };
   }
 }
@@ -691,31 +861,26 @@ export async function runHiringAgent(
   const startedAt = Date.now();
   if (config.provider === 'local') {
     return {
-      content: answerAgentLocally(userMessage, job, startedAt),
-      meta: {
-        engine: 'local-engine',
-        providerLabel: 'Local AI Engine',
-        model: 'HireIQ-Agent-v2',
-        latencyMs: Date.now() - startedAt,
-      },
+      content: answerAgentLocally(userMessage, job),
+      meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-Agent-v3', latencyMs: Date.now() - startedAt },
     };
   }
 
   const candidateSnapshot = [...job.candidates]
     .sort((a, b) => b.totalScore - a.totalScore)
-    .slice(0, 12)
+    .slice(0, 15)
     .map(
       (c, i) =>
-        `#${i + 1} ${c.name} | ${c.totalScore}/100 (${c.verdict}) | Stage: ${c.stage} | ${c.currentTitle} @ ${c.currentCompany} (${c.yearsExperience} yrs) | Matched: ${c.matchedSkills.slice(0, 6).join(', ')} | Missing: ${c.missingSkills.slice(0, 4).join(', ')} | Highlights: ${c.keyAchievements[0] || c.aiSummary}`
+        `#${i + 1} ${c.name} | ${c.totalScore}/100 (${c.verdict}) | Stage: ${c.stage} | ${c.currentTitle} @ ${c.currentCompany} (${c.yearsExperience} yrs) | CTC: ${c.currentCTC || 'N/A'}/${c.expectedCTC || 'N/A'} | Notice: ${c.noticePeriodEstimate} | Matched: ${c.matchedSkills.slice(0, 6).join(', ')} | Missing: ${c.missingSkills.slice(0, 4).join(', ')} | Highlight: ${c.keyAchievements[0] || c.aiSummary}`
     )
     .join('\n');
 
-  const systemPrompt = `You are HireIQ, an elite Agentic AI Recruiter & Hiring Copilot (modeled after VeraHire, Flashfox & Zoho Recruit).
-Respond concisely in crisp, actionable markdown using tables, bullets, and bold highlights where helpful. Never invent facts outside the active requisition context.
+  const systemPrompt = `You are HireIQ, an elite Agentic AI Recruiter & Hiring Copilot for Indian and global hiring.
+Express all compensation/CTC strictly in Indian Rupees (₹ LPA / ₹ Cr). Respond concisely in crisp markdown with tables and bullets. Never hallucinate candidate facts outside the context below.
 
-ACTIVE REQUISITION CONTEXT:
+ACTIVE REQUISITION:
 - Title: ${job.title} (${job.department})
-- JD Summary: ${job.jdAnalysis ? `${job.jdAnalysis.summary} | Quality ${job.jdAnalysis.qualityScore}/100 | Must-Have: ${job.jdAnalysis.mustHaveSkills.join(', ')} | Nice-to-Have: ${job.jdAnalysis.niceToHaveSkills.join(', ')} | Salary: ${job.jdAnalysis.salaryRange} | Bias Flags: ${job.jdAnalysis.biasFlags.map((b) => b.term).join(', ') || 'None'}` : 'Not analyzed yet'}
+- JD: ${job.jdAnalysis ? `${job.jdAnalysis.summary} | Quality ${job.jdAnalysis.qualityScore}/100 | CTC: ${job.jdAnalysis.ctcRange} | Notice: ${job.jdAnalysis.noticePeriodPreference} | Must-Have: ${job.jdAnalysis.mustHaveSkills.join(', ')} | Bias Flags: ${job.jdAnalysis.biasFlags.map((b) => b.term).join(', ') || 'None'}` : 'Not analyzed yet'}
 - Screened Candidates (${job.candidates.length}):
 ${candidateSnapshot || 'No candidates screened yet.'}`;
 
@@ -726,16 +891,16 @@ ${candidateSnapshot || 'No candidates screened yet.'}`;
   ];
 
   try {
-    const res = await callLLM(history, config, { maxTokens: 1600, timeoutMs: 28000 });
+    const res = await callLLM(history, config, { maxTokens: 1600, timeoutMs: 30000 });
     return { content: res.text, meta: res.meta };
   } catch (err) {
     if (!config.autoFallbackLocal) throw err;
     return {
-      content: answerAgentLocally(userMessage, job, startedAt),
+      content: answerAgentLocally(userMessage, job),
       meta: {
         engine: 'local-engine',
         providerLabel: 'Local AI Engine',
-        model: 'HireIQ-Agent-v2',
+        model: 'HireIQ-Agent-v3',
         latencyMs: Date.now() - startedAt,
         note: `Fallback to Local AI (${err instanceof Error ? err.message : 'unavailable'})`,
       },
@@ -750,17 +915,22 @@ export async function draftCandidateMessage(
   config: AIProviderConfig
 ): Promise<{ text: string; meta: AIResultMeta }> {
   const promptMap = {
-    outreach: `Write a crisp, high-conversion personalized recruiter outreach email (under 140 words) to ${candidate.name} (${candidate.currentTitle} at ${candidate.currentCompany}) for the ${job.title} role. Reference their exact strengths (${candidate.matchedSkills.slice(0, 3).join(', ')}) and highlight ${candidate.keyAchievements[0] || 'their impressive background'}. Include Subject line.`,
-    interview: `Create a structured 45-minute interview guide and scorecard tailored specifically to ${candidate.name} (${candidate.totalScore}/100) for ${job.title}. Focus on validating their gaps (${candidate.missingSkills.slice(0, 3).join(', ') || 'scalability & architecture'}) and probing their verified achievements.`,
-    rejection: `Write a warm, empathetic, brand-protective rejection email to ${candidate.name} for the ${job.title} role. Mention appreciation for their ${candidate.matchedSkills.slice(0, 2).join(' and ')} background without being robotic or legally risky. Include Subject line.`,
+    outreach: `Write a crisp, high-conversion personalized recruiter outreach email (under 140 words) to ${candidate.name} (${candidate.currentTitle} at ${candidate.currentCompany}) for ${job.title} (CTC band: ${job.jdAnalysis?.ctcRange || 'competitive ₹ LPA'}). Reference verified skills (${candidate.matchedSkills.slice(0, 3).join(', ')}) and ${candidate.keyAchievements[0] || 'their background'}. Include Subject line.`,
+    interview: `Create a structured 45-minute interview guide & 1–4 scorecard tailored to ${candidate.name} (${candidate.totalScore}/100) for ${job.title}. Focus on validating gaps (${candidate.missingSkills.slice(0, 3).join(', ') || 'depth & ownership'}), CTC/notice alignment (${candidate.noticePeriodEstimate}), and probing achievements.`,
+    rejection: `Write a warm, respectful, brand-protective rejection email to ${candidate.name} for the ${job.title} role. Acknowledge their ${candidate.matchedSkills.slice(0, 2).join(' and ') || 'relevant'} experience. Include Subject line.`,
   };
-
   const res = await runHiringAgent(promptMap[type], job, config);
   return { text: res.content, meta: res.meta };
 }
 
 function clamp(n: number, min: number, max: number) {
   return Math.max(min, Math.min(max, n));
+}
+
+function cleanStringList(val: unknown, limit: number): string[] | null {
+  if (!Array.isArray(val) || val.length === 0) return null;
+  const cleaned = val.map((x) => String(x || '').trim()).filter(Boolean);
+  return cleaned.length > 0 ? cleaned.slice(0, limit) : null;
 }
 
 function mergeUnique(base: string[], extra: string[], limit: number): string[] {

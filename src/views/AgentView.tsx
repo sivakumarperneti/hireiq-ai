@@ -18,7 +18,7 @@ const PLAYBOOKS = [
   { label: 'Compare top candidates', prompt: 'Compare my top candidates in a concise decision matrix and recommend who to advance.' },
   { label: 'Draft #1 outreach email', prompt: 'Draft a crisp, personalized outreach email to my highest-scoring candidate.' },
   { label: '45-min interview guide', prompt: 'Generate a structured 45-minute technical & behavioral interview guide with scorecard criteria.' },
-  { label: 'Boolean search refinements', prompt: 'Give me 3 high-signal Boolean search refinements to source stronger senior talent for this role.' },
+  { label: 'Boolean (LinkedIn + Naukri)', prompt: 'Generate precision Boolean strings for LinkedIn Recruiter and Naukri Resdex for this role.' },
   { label: 'Audit JD for bias', prompt: 'Audit the active JD for bias, inclusivity gaps, and conversion improvements.' },
   { label: 'Empathetic rejection email', prompt: 'Draft a warm, brand-protective rejection email for the lowest-scoring candidate.' },
 ];

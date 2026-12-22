@@ -9,11 +9,11 @@ import {
   Menu,
   Moon,
   Plus,
-  RotateCcw,
   ScanText,
   Search,
   Sparkles,
   Sun,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -31,7 +31,7 @@ interface LayoutProps {
 const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }>; desc: string }[] = [
   { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, desc: 'Hiring metrics & pipeline' },
   { id: 'jd-analyzer', label: 'JD Analyzer', icon: FileSearch, desc: 'Quality, skills & bias audit' },
-  { id: 'boolean-builder', label: 'Boolean Builder', icon: Search, desc: 'LinkedIn, X-Ray & GitHub' },
+  { id: 'boolean-builder', label: 'Boolean Builder', icon: Search, desc: 'LinkedIn, Naukri & X-Ray' },
   { id: 'resume-screener', label: 'Resume Screener', icon: ScanText, desc: 'Batch upload & 100-pt rubric' },
   { id: 'candidates', label: 'Candidates & ATS', icon: Users, desc: 'Table, Kanban & compare' },
   { id: 'agent', label: 'AI Hiring Agent', icon: Bot, desc: 'Context-aware copilot' },
@@ -47,7 +47,7 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
     aiConfig,
     darkMode,
     toggleDarkMode,
-    resetDemoData,
+    clearWorkspace,
     toast,
   } = useHiring();
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -195,8 +195,16 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
             {darkMode ? <Sun className="h-3.5 w-3.5 text-amber-400" /> : <Moon className="h-3.5 w-3.5" />}
             {darkMode ? 'Light' : 'Dark'}
           </button>
-          <button onClick={resetDemoData} className="btn-ghost px-2 py-1.5 text-xs" title="Reset sample workspace">
-            <RotateCcw className="h-3.5 w-3.5" /> Reset Demo
+          <button
+            onClick={() => {
+              if (window.confirm('Clear all requisitions, JDs, and screened resumes from this browser?')) {
+                clearWorkspace();
+              }
+            }}
+            className="btn-ghost px-2 py-1.5 text-xs hover:text-rose-600"
+            title="Clear all saved workspace data"
+          >
+            <Trash2 className="h-3.5 w-3.5" /> Clear Data
           </button>
         </div>
       </div>

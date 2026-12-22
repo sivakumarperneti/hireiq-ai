@@ -1,27 +1,30 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  CheckCircle2,
   Copy,
   ExternalLink,
   Loader2,
   Plus,
   RefreshCw,
+  RotateCcw,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
-import { expandBooleanWithAI } from '../services/aiService';
+import { generateAIBooleanPack } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { BooleanPlatform, BooleanStrictness } from '../types/hiring';
 import { copyToClipboard } from '../utils/exportUtils';
-import { generateBooleanString } from '../utils/localAI';
+import { generateBooleanString, lintBooleanString } from '../utils/localAI';
 
 const PLATFORMS: { id: BooleanPlatform; label: string; badge: string; tip: string }[] = [
-  { id: 'linkedin', label: 'LinkedIn Recruiter', badge: 'Primary', tip: 'Paste directly into the Keywords or Boolean field in LinkedIn Recruiter / Sales Navigator.' },
-  { id: 'xray-linkedin', label: 'Google X-Ray (LinkedIn)', badge: 'Free Hack', tip: 'Run on Google to bypass LinkedIn commercial search limits and discover public profiles.' },
-  { id: 'xray-github', label: 'Google X-Ray (GitHub)', badge: 'Engineers', tip: 'Surfaces real builders, repositories, and open-source contributors matching your stack.' },
-  { id: 'indeed', label: 'Indeed Resume', badge: 'Volume', tip: 'Optimized syntax with title: prefix and minus exclusions for Indeed Resume Search.' },
-  { id: 'dice-naukri', label: 'Dice / Naukri / ATS', badge: 'Boolean', tip: 'Clean AND/OR/NOT boolean string compatible with most job boards and Zoho Recruit.' },
+  { id: 'linkedin', label: 'LinkedIn Recruiter', badge: 'Primary', tip: 'Paste into Keywords or Boolean field in LinkedIn Recruiter / Sales Navigator.' },
+  { id: 'naukri', label: 'Naukri Resdex', badge: 'India #1', tip: 'Concise AND/OR/NOT format tuned for Naukri Resdex (under 350–400 chars, no site: operator).' },
+  { id: 'xray-linkedin', label: 'Google X-Ray (LinkedIn)', badge: 'Free Hack', tip: 'Run on Google to bypass commercial search limits and uncover public LinkedIn profiles.' },
+  { id: 'xray-github', label: 'Google X-Ray (GitHub)', badge: 'Tech', tip: 'Discovers active builders, repositories, and open-source contributors matching your stack.' },
+  { id: 'indeed', label: 'Indeed India', badge: 'Volume', tip: 'Optimized title:(...) syntax and minus exclusions for Indeed Resume Search.' },
 ];
 
 function ChipEditor({
@@ -54,20 +57,23 @@ function ChipEditor({
         <span className="label-xs">{label}</span>
         <span className="text-[10px] text-slate-400">{values.length} terms</span>
       </div>
-      <div className="flex flex-wrap gap-1.5">
-        {values.map((v) => (
-          <span key={v} className={`chip ${chipClass}`}>
-            {v}
-            <button
-              type="button"
-              onClick={() => onChange(values.filter((x) => x !== v))}
-              className="rounded-full p-0.5 opacity-60 hover:opacity-100"
-            >
-              <X className="h-3 w-3" />
-            </button>
-          </span>
-        ))}
-      </div>
+      {values.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {values.map((v) => (
+            <span key={v} className={`chip ${chipClass}`}>
+              {v}
+              <button
+                type="button"
+                onClick={() => onChange(values.filter((x) => x !== v))}
+                className="rounded-full p-0.5 opacity-60 hover:opacity-100"
+                aria-label={`Remove ${v}`}
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
       <div className="flex gap-1.5">
         <input
           value={draft}
@@ -90,44 +96,59 @@ function ChipEditor({
 }
 
 export function BooleanBuilderView() {
-  const { activeJob, updateBooleanConfig, syncBooleanFromJD, aiConfig, showToast } = useHiring();
+  const { activeJob, updateBooleanConfig, syncBooleanFromJD, aiConfig, setActiveTab, showToast } = useHiring();
   const [platform, setPlatform] = useState<BooleanPlatform>('linkedin');
-  const [expanding, setExpanding] = useState(false);
+  const [generating, setGenerating] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const cfg = activeJob.booleanConfig;
   const activeString = useMemo(() => generateBooleanString(cfg, platform), [cfg, platform]);
+  const activeWarnings = useMemo(() => lintBooleanString(activeString, platform), [activeString, platform]);
+  const isAIOverride = Boolean(cfg.aiGeneratedStrings?.[platform]);
+
   const allStrings = useMemo(
     () =>
-      PLATFORMS.map((p) => ({
-        ...p,
-        query: generateBooleanString(cfg, p.id),
-      })),
+      PLATFORMS.map((p) => {
+        const query = generateBooleanString(cfg, p.id);
+        return { ...p, query, warnings: lintBooleanString(query, p.id) };
+      }),
     [cfg]
   );
 
+  const updateChips = (patch: Partial<typeof cfg>) => {
+    // Clear stale AI overrides when the user manually edits chip filters so query updates live
+    updateBooleanConfig({ ...patch, aiGeneratedStrings: {}, aiNotes: undefined });
+  };
+
   const handleCopy = async (text: string, key: string) => {
+    if (!text) return;
     await copyToClipboard(text);
     setCopiedKey(key);
-    showToast('Boolean string copied to clipboard!');
+    showToast('Boolean string copied!');
     setTimeout(() => setCopiedKey(null), 1800);
   };
 
-  const handleExpandAI = async () => {
-    setExpanding(true);
+  const handleCraftWithAI = async () => {
+    if (!activeJob.jdAnalysis && cfg.titles.length === 0 && cfg.mustHave.length === 0) {
+      showToast('Analyze a JD or add at least one title/skill first.', 'error');
+      return;
+    }
+    setGenerating(true);
     try {
-      const expanded = await expandBooleanWithAI(cfg, activeJob.title, aiConfig);
+      const pack = await generateAIBooleanPack(cfg, activeJob.jdAnalysis, activeJob.title, aiConfig);
       updateBooleanConfig({
-        titles: expanded.titles,
-        mustHave: expanded.mustHave,
-        optionalSkills: expanded.optionalSkills,
-        exclude: expanded.exclude,
+        titles: pack.titles,
+        mustHave: pack.mustHave,
+        optionalSkills: pack.optionalSkills,
+        exclude: pack.exclude,
+        aiGeneratedStrings: pack.aiGeneratedStrings,
+        aiNotes: pack.aiNotes,
       });
-      showToast(`Expanded titles, synonyms & exclusions via ${expanded.meta.providerLabel}`);
+      showToast(`AI crafted 5 platform-native Booleans via ${pack.meta.providerLabel}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Expansion failed', 'error');
+      showToast(err instanceof Error ? err.message : 'AI Boolean generation failed', 'error');
     } finally {
-      setExpanding(false);
+      setGenerating(false);
     }
   };
 
@@ -135,7 +156,8 @@ export function BooleanBuilderView() {
     const encoded = encodeURIComponent(query);
     if (p === 'xray-linkedin' || p === 'xray-github') return `https://www.google.com/search?q=${encoded}`;
     if (p === 'linkedin') return `https://www.linkedin.com/search/results/people/?keywords=${encoded}`;
-    if (p === 'indeed') return `https://resumes.indeed.com/search?q=${encoded}`;
+    if (p === 'naukri') return `https://resdex.naukri.com/v3/search`;
+    if (p === 'indeed') return `https://in.indeed.com/jobs?q=${encoded}`;
     return `https://www.google.com/search?q=${encoded}`;
   };
 
@@ -146,22 +168,22 @@ export function BooleanBuilderView() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="font-display text-base font-bold text-slate-900 dark:text-white">
-              Visual Boolean Composer
+              AI Boolean Composer
             </h2>
-            <p className="text-xs text-slate-500">Synced live with your JD &amp; sourcing controls</p>
+            <p className="text-xs text-slate-500">Auto-tuned for LinkedIn, Naukri Resdex &amp; X-Ray</p>
           </div>
           <div className="flex gap-1.5">
-            <button onClick={syncBooleanFromJD} className="btn-ghost px-2.5 py-1.5 text-xs" title="Sync from JD analysis">
+            <button onClick={syncBooleanFromJD} className="btn-ghost px-2.5 py-1.5 text-xs" title="Sync from analyzed JD">
               <RefreshCw className="h-3.5 w-3.5" /> Sync JD
             </button>
-            <button onClick={handleExpandAI} disabled={expanding} className="btn-primary px-2.5 py-1.5 text-xs">
-              {expanding ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
-              AI Expand
+            <button onClick={handleCraftWithAI} disabled={generating} className="btn-primary px-3 py-1.5 text-xs">
+              {generating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+              {generating ? 'Crafting...' : 'AI Craft Boolean'}
             </button>
           </div>
         </div>
 
-        {/* Strictness Segmented Control */}
+        {/* Strictness */}
         <div>
           <span className="label-xs mb-2 block">Precision vs Reach</span>
           <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
@@ -169,12 +191,12 @@ export function BooleanBuilderView() {
               [
                 { id: 'strict', label: 'Strict', sub: 'All must-haves' },
                 { id: 'balanced', label: 'Balanced', sub: 'Recommended' },
-                { id: 'broad', label: 'Broad', sub: 'Max talent pool' },
+                { id: 'broad', label: 'Broad', sub: 'Max recall' },
               ] as { id: BooleanStrictness; label: string; sub: string }[]
             ).map((s) => (
               <button
                 key={s.id}
-                onClick={() => updateBooleanConfig({ strictness: s.id })}
+                onClick={() => updateChips({ strictness: s.id })}
                 className={`rounded-lg py-2 text-center transition-all ${
                   cfg.strictness === s.id
                     ? 'bg-white text-brand-700 shadow-sm dark:bg-slate-800 dark:text-brand-300'
@@ -188,68 +210,78 @@ export function BooleanBuilderView() {
           </div>
         </div>
 
-        {/* Toggles */}
-        <div className="grid gap-2 sm:grid-cols-2">
+        {/* Sourcing Boost Toggles */}
+        <div className="grid gap-2">
           <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800">
             <input
               type="checkbox"
               checked={cfg.includeSynonyms}
-              onChange={(e) => updateBooleanConfig({ includeSynonyms: e.target.checked })}
+              onChange={(e) => updateChips({ includeSynonyms: e.target.checked })}
               className="h-4 w-4 rounded accent-brand-600"
             />
-            <span className="font-medium text-slate-700 dark:text-slate-300">Auto-expand synonyms</span>
+            <span className="font-medium text-slate-700 dark:text-slate-300">Auto-expand skill synonyms &amp; aliases</span>
           </label>
-          <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800">
-            <input
-              type="checkbox"
-              checked={cfg.openToWorkBoost}
-              onChange={(e) => updateBooleanConfig({ openToWorkBoost: e.target.checked })}
-              className="h-4 w-4 rounded accent-brand-600"
-            />
-            <span className="font-medium text-slate-700 dark:text-slate-300">&quot;Open to work&quot; boost</span>
-          </label>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800">
+              <input
+                type="checkbox"
+                checked={cfg.openToWorkBoost}
+                onChange={(e) => updateChips({ openToWorkBoost: e.target.checked })}
+                className="h-4 w-4 rounded accent-brand-600"
+              />
+              <span className="font-medium text-slate-700 dark:text-slate-300">&quot;Open to work&quot;</span>
+            </label>
+            <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 p-2.5 text-xs dark:border-slate-800">
+              <input
+                type="checkbox"
+                checked={Boolean(cfg.immediateJoinerBoost)}
+                onChange={(e) => updateChips({ immediateJoinerBoost: e.target.checked })}
+                className="h-4 w-4 rounded accent-brand-600"
+              />
+              <span className="font-medium text-slate-700 dark:text-slate-300">Immediate joiner</span>
+            </label>
+          </div>
         </div>
 
         <ChipEditor
           label="Job Titles (OR)"
           values={cfg.titles}
-          onChange={(titles) => updateBooleanConfig({ titles })}
-          placeholder="Add title (e.g. Staff Engineer) & Enter"
+          onChange={(titles) => updateChips({ titles })}
+          placeholder="Add job title & press Enter"
           chipClass="bg-brand-50 text-brand-700 dark:bg-brand-500/20 dark:text-brand-300"
         />
         <ChipEditor
           label="Must-Have Skills (AND)"
           values={cfg.mustHave}
-          onChange={(mustHave) => updateBooleanConfig({ mustHave })}
+          onChange={(mustHave) => updateChips({ mustHave })}
           placeholder="Add required skill & Enter"
           chipClass="bg-emerald-50 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300"
         />
         <ChipEditor
           label="Nice-to-Have / Optional (OR)"
           values={cfg.optionalSkills}
-          onChange={(optionalSkills) => updateBooleanConfig({ optionalSkills })}
-          placeholder="Add bonus skill & Enter"
+          onChange={(optionalSkills) => updateChips({ optionalSkills })}
+          placeholder="Add optional skill & Enter"
           chipClass="bg-sky-50 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300"
         />
         <ChipEditor
           label="Locations (OR)"
           values={cfg.locations}
-          onChange={(locations) => updateBooleanConfig({ locations })}
-          placeholder="e.g. Austin, Remote, London"
+          onChange={(locations) => updateChips({ locations })}
+          placeholder="e.g. Bengaluru, Hyderabad, Remote"
           chipClass="bg-violet-50 text-violet-700 dark:bg-violet-500/20 dark:text-violet-300"
         />
         <ChipEditor
           label="Exclude Terms (NOT)"
           values={cfg.exclude}
-          onChange={(exclude) => updateBooleanConfig({ exclude })}
-          placeholder="e.g. intern, agency, junior"
+          onChange={(exclude) => updateChips({ exclude })}
+          placeholder="e.g. intern, fresher, agency"
           chipClass="bg-rose-50 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300"
         />
       </div>
 
       {/* Right Generated Output */}
       <div className="space-y-4 xl:col-span-7">
-        {/* Featured Active String */}
         <div className="card p-5">
           <div className="mb-3 flex flex-wrap gap-1.5">
             {PLATFORMS.map((p) => (
@@ -267,86 +299,133 @@ export function BooleanBuilderView() {
             ))}
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-950 p-4 text-slate-100 dark:border-slate-700">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
-                <Search className="h-3 w-3" /> {PLATFORMS.find((p) => p.id === platform)?.label} • {cfg.strictness}
-              </span>
-              <span className="font-mono text-[10px] text-slate-400">{activeString.length} chars</span>
-            </div>
-            <pre className="whitespace-pre-wrap break-words font-mono text-xs leading-relaxed text-indigo-100">
-              {activeString}
-            </pre>
-          </div>
-
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              {PLATFORMS.find((p) => p.id === platform)?.tip}
-            </p>
-            <div className="flex items-center gap-2">
-              <button onClick={() => handleCopy(activeString, platform)} className="btn-secondary text-xs">
-                {copiedKey === platform ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === platform ? 'Copied!' : 'Copy String'}
+          {!activeString ? (
+            <div className="flex min-h-[190px] flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 p-6 text-center dark:border-slate-700">
+              <Search className="h-7 w-7 text-slate-300" />
+              <p className="mt-2 text-sm font-bold text-slate-800 dark:text-white">No Boolean Filters Yet</p>
+              <p className="mt-1 max-w-sm text-xs text-slate-500">
+                Analyze a JD in <strong>JD Analyzer</strong> to auto-fill everything, or add titles &amp; skills on the left and click <strong>AI Craft Boolean</strong>.
+              </p>
+              <button onClick={() => setActiveTab('jd-analyzer')} className="btn-secondary mt-3 text-xs">
+                Go to JD Analyzer
               </button>
-              <a
-                href={launchUrl(platform, activeString)}
-                target="_blank"
-                rel="noreferrer"
-                className="btn-primary text-xs"
-              >
-                Launch Search <ExternalLink className="h-3.5 w-3.5" />
-              </a>
             </div>
-          </div>
-        </div>
-
-        {/* All Platform Strings Pack */}
-        <div className="card p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
-              Complete Multi-Channel Sourcing Pack
-            </h3>
-            <span className="text-[11px] text-slate-400">Copy any channel in 1 click</span>
-          </div>
-          <div className="space-y-3">
-            {allStrings.map((item) => (
-              <div key={item.id} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+          ) : (
+            <>
+              <div className="rounded-xl border border-slate-200 bg-slate-950 p-4 text-slate-100 dark:border-slate-700">
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-bold text-slate-900 dark:text-white">{item.label}</span>
-                    <span className="chip bg-slate-100 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {item.badge}
+                    <span className="inline-flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-emerald-400">
+                      <Search className="h-3 w-3" /> {PLATFORMS.find((p) => p.id === platform)?.label} • {cfg.strictness}
                     </span>
+                    {isAIOverride && (
+                      <span className="rounded bg-brand-500/30 px-1.5 py-0.5 text-[9px] font-bold uppercase text-indigo-200">
+                        AI Tuned
+                      </span>
+                    )}
                   </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      onClick={() => handleCopy(item.query, `all_${item.id}`)}
-                      className="btn-ghost px-2 py-1 text-xs"
-                    >
-                      {copiedKey === `all_${item.id}` ? (
-                        <Check className="h-3.5 w-3.5 text-emerald-500" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      Copy
-                    </button>
-                    <a
-                      href={launchUrl(item.id, item.query)}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="btn-ghost px-2 py-1 text-xs text-brand-600 dark:text-brand-400"
-                    >
-                      Open <ExternalLink className="h-3 w-3" />
-                    </a>
+                  <div className="flex items-center gap-2">
+                    {isAIOverride && (
+                      <button
+                        onClick={() => updateBooleanConfig({ aiGeneratedStrings: { ...cfg.aiGeneratedStrings, [platform]: undefined } })}
+                        className="inline-flex items-center gap-1 text-[10px] text-slate-400 hover:text-white"
+                      >
+                        <RotateCcw className="h-3 w-3" /> Reset
+                      </button>
+                    )}
+                    <span className="font-mono text-[10px] text-slate-400">{activeString.length} chars</span>
                   </div>
                 </div>
-                <p className="break-words rounded-lg bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
-                  {item.query}
-                </p>
+                <textarea
+                  rows={4}
+                  value={activeString}
+                  onChange={(e) =>
+                    updateBooleanConfig({
+                      aiGeneratedStrings: { ...cfg.aiGeneratedStrings, [platform]: e.target.value },
+                    })
+                  }
+                  className="w-full resize-y bg-transparent font-mono text-xs leading-relaxed text-indigo-100 focus:outline-none"
+                />
               </div>
-            ))}
-          </div>
+
+              {/* Syntax Linter */}
+              <div className="mt-2.5">
+                {activeWarnings.length === 0 ? (
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Valid Boolean syntax — balanced quotes &amp; parentheses
+                  </p>
+                ) : (
+                  <div className="space-y-1">
+                    {activeWarnings.map((w, i) => (
+                      <p key={i} className="flex items-center gap-1.5 text-[11px] text-amber-600 dark:text-amber-400">
+                        <AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {w}
+                      </p>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {cfg.aiNotes && (
+                <div className="mt-2.5 rounded-lg bg-brand-50/70 px-3 py-2 text-[11px] text-brand-800 dark:bg-brand-500/10 dark:text-brand-200">
+                  <strong>AI Sourcer Note:</strong> {cfg.aiNotes}
+                </div>
+              )}
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {PLATFORMS.find((p) => p.id === platform)?.tip}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button onClick={() => handleCopy(activeString, platform)} className="btn-secondary text-xs">
+                    {copiedKey === platform ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey === platform ? 'Copied!' : 'Copy String'}
+                  </button>
+                  <a href={launchUrl(platform, activeString)} target="_blank" rel="noreferrer" className="btn-primary text-xs">
+                    Launch Search <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                </div>
+              </div>
+            </>
+          )}
         </div>
+
+        {/* All Channel Pack */}
+        {allStrings.some((s) => s.query) && (
+          <div className="card p-5">
+            <div className="mb-3 flex items-center justify-between">
+              <h3 className="font-display text-sm font-bold text-slate-900 dark:text-white">
+                Complete Multi-Channel Sourcing Pack
+              </h3>
+              <span className="text-[11px] text-slate-400">LinkedIn • Naukri • X-Ray • Indeed</span>
+            </div>
+            <div className="space-y-3">
+              {allStrings.map((item) => (
+                <div key={item.id} className="rounded-xl border border-slate-200 p-3.5 dark:border-slate-800">
+                  <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900 dark:text-white">{item.label}</span>
+                      <span className="chip bg-slate-100 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                        {item.badge}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <button onClick={() => handleCopy(item.query, `all_${item.id}`)} className="btn-ghost px-2 py-1 text-xs">
+                        {copiedKey === `all_${item.id}` ? <Check className="h-3.5 w-3.5 text-emerald-500" /> : <Copy className="h-3.5 w-3.5" />}
+                        Copy
+                      </button>
+                      <a href={launchUrl(item.id, item.query)} target="_blank" rel="noreferrer" className="btn-ghost px-2 py-1 text-xs text-brand-600 dark:text-brand-400">
+                        Open <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </div>
+                  </div>
+                  <p className="break-words rounded-lg bg-slate-50 p-2.5 font-mono text-[11px] leading-relaxed text-slate-600 dark:bg-slate-900/60 dark:text-slate-300">
+                    {item.query}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

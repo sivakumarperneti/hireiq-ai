@@ -23,7 +23,11 @@ export function exportCandidatesCSV(candidates: Candidate[], jobTitle: string) {
     'Location',
     'Experience (yrs)',
     'Education',
+    'Current CTC (INR)',
+    'Expected CTC (INR)',
+    'Notice Period',
     'Total Score (/100)',
+    'Confidence (%)',
     'Verdict',
     'Stage',
     'Matched Skills',
@@ -36,7 +40,7 @@ export function exportCandidatesCSV(candidates: Candidate[], jobTitle: string) {
   ];
 
   const sorted = [...candidates].sort((a, b) => b.totalScore - a.totalScore);
-  const escape = (val: string | number) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+  const escape = (val: string | number | undefined) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
   const rows = sorted.map((c, idx) =>
     [
@@ -49,7 +53,11 @@ export function exportCandidatesCSV(candidates: Candidate[], jobTitle: string) {
       c.location,
       c.yearsExperience,
       c.education,
+      c.currentCTC || 'Not specified',
+      c.expectedCTC || 'Not specified',
+      c.noticePeriodEstimate,
       c.totalScore,
+      c.matchConfidence,
       c.verdict,
       c.stage,
       c.matchedSkills.join('; '),
@@ -84,7 +92,7 @@ export function exportJobReportMarkdown(job: JobRequisition) {
       `## Job Description Analysis`,
       `- **Quality Score:** ${jd.qualityScore}/100 (Inclusivity: ${jd.inclusivityScore}, Clarity: ${jd.clarityScore}, Completeness: ${jd.completenessScore})`,
       `- **Seniority:** ${jd.seniority} | **Experience:** ${jd.experienceMin}–${jd.experienceMax} years | **Mode:** ${jd.workMode}`,
-      `- **Location:** ${jd.location} | **Est. Salary:** ${jd.salaryRange}`,
+      `- **Location:** ${jd.location} | **CTC Band:** ${jd.ctcRange} | **Notice Period:** ${jd.noticePeriodPreference}`,
       `- **Must-Have Skills:** ${jd.mustHaveSkills.join(', ')}`,
       `- **Nice-to-Have Skills:** ${jd.niceToHaveSkills.join(', ')}`,
       '',
@@ -99,7 +107,8 @@ export function exportJobReportMarkdown(job: JobRequisition) {
     lines.push(
       `### #${idx + 1} ${c.name} — ${c.totalScore}/100 (${c.verdict})`,
       `- **Role:** ${c.currentTitle} at ${c.currentCompany} (${c.yearsExperience} yrs) | **Stage:** ${c.stage.toUpperCase()}`,
-      `- **Contact:** ${c.email || 'N/A'} | ${c.location || 'N/A'}`,
+      `- **CTC:** Current ${c.currentCTC || 'N/A'} / Expected ${c.expectedCTC || 'N/A'} | **Notice:** ${c.noticePeriodEstimate}`,
+      `- **Contact:** ${c.email || 'N/A'} | ${c.phone || 'N/A'} | ${c.location || 'N/A'}`,
       `- **Matched Skills:** ${c.matchedSkills.join(', ') || 'None'}`,
       `- **Missing Skills:** ${c.missingSkills.join(', ') || 'None'}`,
       `- **Summary:** ${c.aiSummary}`,

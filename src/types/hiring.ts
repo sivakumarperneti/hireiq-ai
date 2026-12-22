@@ -54,7 +54,8 @@ export interface JDAnalysis {
   workMode: 'Remote' | 'Hybrid' | 'On-site' | 'Flexible';
   experienceMin: number;
   experienceMax: number;
-  salaryRange: string;
+  ctcRange: string; // Indian Rupees e.g. ₹20 – ₹35 LPA
+  noticePeriodPreference: string;
   summary: string;
   qualityScore: number; // 0-100
   inclusivityScore: number; // 0-100
@@ -63,6 +64,7 @@ export interface JDAnalysis {
   mustHaveSkills: string[];
   niceToHaveSkills: string[];
   domainKeywords: string[];
+  educationRequirements: string[];
   responsibilities: string[];
   qualifications: string[];
   benefits: string[];
@@ -82,10 +84,10 @@ export interface JDAnalysis {
 
 export type BooleanPlatform =
   | 'linkedin'
+  | 'naukri'
   | 'xray-linkedin'
   | 'xray-github'
-  | 'indeed'
-  | 'dice-naukri';
+  | 'indeed';
 
 export type BooleanStrictness = 'strict' | 'balanced' | 'broad';
 
@@ -99,6 +101,9 @@ export interface BooleanConfig {
   strictness: BooleanStrictness;
   includeSynonyms: boolean;
   openToWorkBoost: boolean;
+  immediateJoinerBoost: boolean;
+  aiGeneratedStrings?: Partial<Record<BooleanPlatform, string>>;
+  aiNotes?: string;
   customNotes?: string;
 }
 
@@ -133,6 +138,7 @@ export interface SkillEvidence {
   status: 'met' | 'partial' | 'missing';
   importance: 'must-have' | 'nice-to-have';
   evidence?: string;
+  confidence?: number; // 0-100
 }
 
 export type PipelineStage =
@@ -157,10 +163,12 @@ export interface Candidate {
   yearsExperience: number;
   education: string;
   linkedinUrl?: string;
+  githubUrl?: string;
   sourceFileName?: string;
   rawResumeText: string;
   stage: PipelineStage;
   totalScore: number; // 0-100
+  matchConfidence: number; // 0-100
   verdict: FitVerdict;
   breakdown: ScoreBreakdownItem[];
   skillEvidence: SkillEvidence[];
@@ -172,7 +180,9 @@ export interface Candidate {
   keyAchievements: string[];
   aiSummary: string;
   interviewFocus: string[];
-  salaryAlignment: string;
+  currentCTC?: string;
+  expectedCTC?: string;
+  ctcAlignment: string;
   noticePeriodEstimate: string;
   recruiterNotes: string;
   tags: string[];

@@ -105,15 +105,23 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
             </h2>
             <p className="text-sm leading-relaxed text-indigo-100/85">
               {activeJob.jdAnalysis
-                ? `${activeJob.jdAnalysis.seniority} • ${activeJob.jdAnalysis.workMode} (${activeJob.jdAnalysis.location}) • ${activeJob.jdAnalysis.salaryRange}`
-                : 'Analyze a Job Description to unlock automated Boolean strings, explainable 100-point resume scoring, and AI hiring copilot actions.'}
+                ? `${activeJob.jdAnalysis.seniority} • ${activeJob.jdAnalysis.workMode} (${activeJob.jdAnalysis.location}) • CTC: ${activeJob.jdAnalysis.ctcRange}`
+                : 'Start by pasting or uploading a Job Description to unlock AI Boolean strings, ₹ CTC benchmarking, and explainable 100-point resume screening.'}
             </p>
             <div className="flex flex-wrap gap-2.5 pt-2">
               <button
-                onClick={() => setActiveTab('resume-screener')}
+                onClick={() => setActiveTab(activeJob.jdAnalysis ? 'resume-screener' : 'jd-analyzer')}
                 className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-xs font-bold text-slate-900 shadow-sm transition-all hover:bg-indigo-50"
               >
-                <ScanText className="h-4 w-4 text-brand-600" /> Screen New Resumes
+                {activeJob.jdAnalysis ? (
+                  <>
+                    <ScanText className="h-4 w-4 text-brand-600" /> Screen New Resumes
+                  </>
+                ) : (
+                  <>
+                    <FileSearch className="h-4 w-4 text-brand-600" /> Analyze Your First JD
+                  </>
+                )}
               </button>
               <button
                 onClick={() => setActiveTab('agent')}
@@ -179,7 +187,7 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
           { label: 'Total Screened', value: candidates.length, sub: 'Parsed & scored /100 pts', icon: Users, color: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400' },
           { label: 'Strong Matches', value: strongMatches, sub: candidates.length ? `${Math.round((strongMatches / candidates.length) * 100)}% scored 80+` : 'Upload resumes', icon: Award, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/15 dark:text-emerald-400' },
           { label: 'Avg Fit Score', value: `${avgScore}/100`, sub: 'Weighted rubric average', icon: TrendingUp, color: 'text-violet-600 bg-violet-50 dark:bg-violet-500/15 dark:text-violet-400' },
-          { label: 'Bias Audit', value: activeJob.jdAnalysis?.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-400' },
+          { label: 'Bias Audit', value: activeJob.jdAnalysis ? (activeJob.jdAnalysis.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean') : '—', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-400' },
         ].map((k) => (
           <div key={k.label} className="card p-5">
             <div className="flex items-center justify-between gap-2">

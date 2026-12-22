@@ -300,12 +300,19 @@ export function CandidateDrawer({
                   <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200 line-clamp-2">{candidate.education}</p>
                 </div>
                 <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <span className="label-xs">Salary Alignment</span>
-                  <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200">{candidate.salaryAlignment}</p>
+                  <span className="label-xs">CTC Alignment (₹)</span>
+                  <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200">
+                    {candidate.currentCTC || candidate.expectedCTC
+                      ? `Cur: ${candidate.currentCTC || 'N/A'} / Exp: ${candidate.expectedCTC || 'N/A'}`
+                      : candidate.ctcAlignment}
+                  </p>
                 </div>
                 <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-800">
-                  <span className="label-xs">Est. Notice Period</span>
-                  <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200">{candidate.noticePeriodEstimate}</p>
+                  <span className="label-xs">Notice Period</span>
+                  <p className="mt-1 text-xs font-medium text-slate-800 dark:text-slate-200">
+                    {candidate.noticePeriodEstimate}
+                    <span className="ml-1.5 text-[10px] text-slate-400">({candidate.matchConfidence}% conf.)</span>
+                  </p>
                 </div>
               </div>
 

@@ -14,7 +14,6 @@ import {
 } from 'lucide-react';
 import { MarkdownLite } from '../components/MarkdownLite';
 import { ScoreRing } from '../components/ScoreRing';
-import { SAMPLE_JD } from '../data/sampleData';
 import { analyzeJobDescription, rewriteInclusiveJD } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { copyToClipboard } from '../utils/exportUtils';
@@ -88,15 +87,14 @@ export function JDAnalyzerView() {
               <p className="text-xs text-slate-500">Paste a JD or upload PDF, DOCX, or TXT</p>
             </div>
             <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => {
-                  updateActiveJobJD(SAMPLE_JD);
-                  showToast('Loaded sample JD');
-                }}
-                className="btn-ghost px-2.5 py-1.5 text-xs"
-              >
-                Sample JD
-              </button>
+              {activeJob.rawJD && (
+                <button
+                  onClick={() => updateActiveJobJD('')}
+                  className="btn-ghost px-2.5 py-1.5 text-xs"
+                >
+                  Clear
+                </button>
+              )}
               <button onClick={() => fileRef.current?.click()} className="btn-secondary px-2.5 py-1.5 text-xs">
                 <Upload className="h-3.5 w-3.5" /> Upload
               </button>
@@ -141,7 +139,7 @@ export function JDAnalyzerView() {
               Ready to Dissect Your JD
             </h3>
             <p className="mt-1 max-w-md text-sm text-slate-500 dark:text-slate-400">
-              Click <strong>Analyze Job Description</strong> to extract must-have skills, salary benchmarks, bias/EEOC alerts, a 100-pt quality score, and tailored interview questions.
+              Paste or upload a real Job Description and click <strong>Analyze Job Description</strong> to extract must-have skills, <strong>₹ CTC band</strong>, notice period, bias/inclusivity alerts, a 100-pt quality score, and tailored interview questions.
             </p>
           </div>
         ) : (
@@ -160,10 +158,23 @@ export function JDAnalyzerView() {
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       {jd.seniority} • {jd.department} • {jd.workMode} • {jd.experienceMin}–{jd.experienceMax} yrs
+                      {jd.location !== 'Not specified' ? ` • ${jd.location}` : ''}
                     </p>
-                    <p className="mt-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                      {jd.salaryRange}
-                    </p>
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs">
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">
+                        CTC: {jd.ctcRange}
+                      </span>
+                      {jd.noticePeriodPreference && jd.noticePeriodPreference !== 'Not specified' && (
+                        <span className="chip bg-sky-50 py-0.5 text-[10px] text-sky-700 dark:bg-sky-500/15 dark:text-sky-300">
+                          Notice: {jd.noticePeriodPreference}
+                        </span>
+                      )}
+                      {jd.educationRequirements?.length > 0 && (
+                        <span className="chip bg-slate-100 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          Edu: {jd.educationRequirements.slice(0, 2).join(', ')}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
 
