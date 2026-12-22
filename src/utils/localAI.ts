@@ -501,7 +501,7 @@ function parseCandidateHeader(text: string, fallbackName = 'Candidate') {
   if (secondLine && secondLine.length < 90 && !secondLine.includes('@')) {
     const parts = secondLine.split(/\s+at\s+|\s+@\s+|\s*\|\s*/i);
     currentTitle = parts[0].trim();
-    if (parts[1] && !/\d{4}|remote|ca|ny|tx|uk|india/i.test(parts[1])) {
+    if (parts[1] && !/\b(?:\d{4}|remote|ca|ny|tx|uk|india)\b/i.test(parts[1])) {
       currentCompany = parts[1].trim();
     }
   } else {
