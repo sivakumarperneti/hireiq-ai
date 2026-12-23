@@ -252,8 +252,8 @@ export function CandidatesView({
                   <th className="px-3 py-3">Score</th>
                   <th className="px-3 py-3">Candidate</th>
                   <th className="px-3 py-3">Exp</th>
-                  <th className="hidden px-3 py-3 md:table-cell">Matched Skills</th>
-                  <th className="hidden px-3 py-3 xl:table-cell">Gap Severity</th>
+                  <th className="hidden px-3 py-3 lg:table-cell">Matched Skills</th>
+                  <th className="hidden px-3 py-3 md:table-cell">Gap Severity</th>
                   <th className="px-3 py-3">Stage</th>
                   <th className="px-3 py-3 text-right">Action</th>
                 </tr>
@@ -299,7 +299,7 @@ export function CandidatesView({
                       <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                         {c.yearsExperience} yrs
                       </td>
-                      <td className="hidden px-3 py-3 md:table-cell">
+                      <td className="hidden px-3 py-3 lg:table-cell">
                         <div className="flex max-w-[180px] flex-wrap gap-1">
                           {c.matchedSkills.slice(0, 2).map((s) => (
                             <span key={s} className="chip bg-emerald-50 py-0.5 text-[10px] text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300">
@@ -311,7 +311,7 @@ export function CandidatesView({
                           )}
                         </div>
                       </td>
-                      <td className="hidden px-3 py-3 xl:table-cell">
+                      <td className="hidden whitespace-nowrap px-3 py-3 md:table-cell">
                         <div className="flex max-w-[160px] flex-wrap gap-1">
                           {criticalCount > 0 ? (
                             <span className="chip bg-rose-100 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
@@ -426,7 +426,11 @@ export function CandidatesView({
                       Drop candidate here
                     </div>
                   ) : (
-                    colItems.map((c) => (
+                    colItems.map((rawC) => {
+                      const c = enrichCandidateInsights(rawC, activeJob.jdAnalysis);
+                      const criticalCount = (c.missingSkillAnalysis || []).filter((g) => g.severity === 'Critical').length;
+                      const modCount = (c.missingSkillAnalysis || []).filter((g) => g.severity === 'Moderate').length;
+                      return (
                       <div
                         key={c.id}
                         draggable
@@ -447,7 +451,9 @@ export function CandidatesView({
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">
                             <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{c.name}</p>
-                            <p className="truncate text-[11px] text-slate-500">{c.currentTitle}</p>
+                            <p className="truncate text-[11px] text-slate-500">
+                              {c.currentTitle} @ {c.currentCompany}
+                            </p>
                           </div>
                           <ScoreRing score={c.totalScore} size={42} strokeWidth={4} />
                         </div>
@@ -457,6 +463,19 @@ export function CandidatesView({
                               {s}
                             </span>
                           ))}
+                          {criticalCount > 0 ? (
+                            <span className="chip bg-rose-100 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                              {criticalCount} Critical
+                            </span>
+                          ) : modCount > 0 ? (
+                            <span className="chip bg-amber-100 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                              {modCount} Trainable
+                            </span>
+                          ) : c.missingSkills.length > 0 ? (
+                            <span className="chip bg-slate-100 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              Minor only
+                            </span>
+                          ) : null}
                         </div>
                         <div className="pt-1" onClick={(e) => e.stopPropagation()}>
                           <select
@@ -472,7 +491,8 @@ export function CandidatesView({
                           </select>
                         </div>
                       </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
