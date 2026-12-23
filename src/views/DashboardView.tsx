@@ -58,7 +58,7 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
     {
       num: '01',
       title: 'Analyze & Audit JD',
-      desc: activeJob.jdAnalysis ? `Score ${jdScore}/100 • ${activeJob.jdAnalysis.mustHaveSkills.length} must-have skills` : 'Extract skills, salary & bias check',
+      desc: activeJob.jdAnalysis ? `Score ${jdScore}/100 • ${activeJob.jdAnalysis.mustHaveSkills.length} skills` : 'Skills, ₹ CTC & bias audit',
       done: Boolean(activeJob.jdAnalysis),
       tab: 'jd-analyzer' as const,
       icon: FileSearch,
@@ -74,7 +74,7 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
     {
       num: '03',
       title: 'Screen & Score Resumes',
-      desc: `${candidates.length} resume(s) scored /100 pts`,
+      desc: `${candidates.length} scored /100 pts`,
       done: candidates.length > 0,
       tab: 'resume-screener' as const,
       icon: ScanText,
@@ -82,7 +82,7 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
     {
       num: '04',
       title: 'Compare & Engage',
-      desc: `${shortlisted} in active shortlist/interview`,
+      desc: `${shortlisted} shortlisted`,
       done: shortlisted > 0,
       tab: 'candidates' as const,
       icon: Users,

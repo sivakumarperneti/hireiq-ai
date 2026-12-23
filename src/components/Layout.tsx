@@ -257,10 +257,10 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegration
         </div>
       )}
 
-      {/* Main Column */}
-      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
+      {/* Main Column — higher stacking context (z-30) so modals/drawers always overlay sidebar */}
+      <div className="relative z-30 flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-3 border-b border-slate-200/60 bg-white/70 px-4 backdrop-blur-2xl dark:border-white/[0.06] dark:bg-[#0b1220]/70 sm:px-6">
+        <header className="sticky top-0 z-20 flex h-16 items-center justify-between gap-3 border-b border-slate-200/60 bg-white/70 px-4 backdrop-blur-2xl dark:border-white/[0.06] dark:bg-[#0b1220]/70 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
             <button onClick={() => setMobileOpen(true)} className="btn-ghost p-2 lg:hidden" aria-label="Open menu">
               <Menu className="h-5 w-5" />
@@ -370,7 +370,7 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegration
       {activeTab !== 'agent' && (
         <button
           onClick={() => setActiveTab('agent')}
-          className="fixed bottom-4 right-4 z-40 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-3.5 py-2.5 text-[11px] font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
+          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-3.5 py-2.5 text-[11px] font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
         >
           <Sparkles className="h-4 w-4 animate-subtle-pulse" />
           <span>Ask HireIQ AI</span>
