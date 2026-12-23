@@ -187,6 +187,7 @@ export interface Candidate {
   recruiterNotes: string;
   tags: string[];
   screenedAt: string;
+  updatedAt?: string;
   meta: AIResultMeta;
 }
 
@@ -205,6 +206,7 @@ export interface JobRequisition {
   department: string;
   status: 'active' | 'paused' | 'filled';
   createdAt: string;
+  updatedAt?: string;
   rawJD: string;
   jdAnalysis: JDAnalysis | null;
   booleanConfig: BooleanConfig;

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Bot,
   ChevronDown,
+  Cloud,
+  CloudOff,
   Command,
   FileSearch,
   KeyRound,
@@ -25,6 +27,7 @@ import { HiringAmbientIcons } from './HiringWatermark';
 interface LayoutProps {
   children: React.ReactNode;
   onOpenSettings: () => void;
+  onOpenSync: () => void;
   onOpenNewJob: () => void;
   onOpenCommand: () => void;
 }
@@ -38,7 +41,7 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'agent', label: 'AI Hiring Agent', icon: Bot, desc: 'Context-aware copilot' },
 ];
 
-export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }: LayoutProps) {
+export function Layout({ children, onOpenSettings, onOpenSync, onOpenNewJob, onOpenCommand }: LayoutProps) {
   const {
     jobs,
     activeJob,
@@ -46,6 +49,7 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
     setActiveTab,
     setActiveJobId,
     aiConfig,
+    syncStatus,
     darkMode,
     toggleDarkMode,
     clearWorkspace,
@@ -258,6 +262,24 @@ export function Layout({ children, onOpenSettings, onOpenNewJob, onOpenCommand }
             >
               <Command className="h-3.5 w-3.5" /> Quick jump
               <kbd className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold shadow-sm dark:bg-slate-900">⌘K</kbd>
+            </button>
+            <button
+              onClick={onOpenSync}
+              className="btn-secondary px-2.5 py-2 text-xs"
+              title="Cloudflare D1 Cross-Device Sync"
+            >
+              {syncStatus === 'synced' ? (
+                <Cloud className="h-3.5 w-3.5 text-emerald-500" />
+              ) : syncStatus === 'syncing' || syncStatus === 'checking' ? (
+                <Cloud className="h-3.5 w-3.5 animate-pulse text-indigo-500" />
+              ) : syncStatus === 'needs-setup' ? (
+                <Cloud className="h-3.5 w-3.5 text-amber-500" />
+              ) : (
+                <CloudOff className="h-3.5 w-3.5 text-slate-400" />
+              )}
+              <span className="hidden md:inline">
+                {syncStatus === 'synced' ? 'Synced' : syncStatus === 'syncing' ? 'Syncing' : syncStatus === 'needs-setup' ? 'Sync Setup' : 'Cloud Sync'}
+              </span>
             </button>
             <button onClick={onOpenSettings} className="btn-secondary px-3 py-2 text-xs">
               <KeyRound className="h-3.5 w-3.5 text-brand-500" />

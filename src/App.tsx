@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { AISettingsModal } from './components/AISettingsModal';
 import { CandidateDrawer } from './components/CandidateDrawer';
+import { CloudSyncModal } from './components/CloudSyncModal';
 import { CommandPalette } from './components/CommandPalette';
 import { Layout } from './components/Layout';
 import { NewJobModal } from './components/NewJobModal';
@@ -15,6 +16,7 @@ import { ResumeScreenerView } from './views/ResumeScreenerView';
 function AppShell() {
   const { activeTab, activeJob } = useHiring();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [syncOpen, setSyncOpen] = useState(false);
   const [newJobOpen, setNewJobOpen] = useState(false);
   const [commandOpen, setCommandOpen] = useState(false);
   const [selectedCandidateId, setSelectedCandidateId] = useState<string | null>(null);
@@ -42,6 +44,7 @@ function AppShell() {
   return (
     <Layout
       onOpenSettings={() => setSettingsOpen(true)}
+      onOpenSync={() => setSyncOpen(true)}
       onOpenNewJob={() => setNewJobOpen(true)}
       onOpenCommand={() => setCommandOpen(true)}
     >
@@ -60,6 +63,7 @@ function AppShell() {
 
       <CandidateDrawer candidate={selectedCandidate} onClose={() => setSelectedCandidateId(null)} />
       <AISettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <CloudSyncModal open={syncOpen} onClose={() => setSyncOpen(false)} />
       <NewJobModal open={newJobOpen} onClose={() => setNewJobOpen(false)} />
       <CommandPalette
         open={commandOpen}
