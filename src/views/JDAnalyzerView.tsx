@@ -4,9 +4,12 @@ import {
   ArrowRight,
   CheckCircle2,
   Copy,
+  ExternalLink,
   FileSearch,
+  Hash,
   HelpCircle,
   Loader2,
+  Share2,
   ShieldAlert,
   Sparkles,
   Upload,
@@ -15,20 +18,61 @@ import {
 import { CardWatermark } from '../components/HiringWatermark';
 import { MarkdownLite } from '../components/MarkdownLite';
 import { ScoreRing } from '../components/ScoreRing';
-import { analyzeJobDescription, rewriteInclusiveJD } from '../services/aiService';
+import {
+  LinkedInJobPostOptions,
+  analyzeJobDescription,
+  generateLinkedInJobPost,
+  rewriteInclusiveJD,
+} from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { copyToClipboard } from '../utils/exportUtils';
 import { parseUploadedFile } from '../utils/fileParser';
+import { loadIntegrations } from '../utils/integrations';
 
 export function JDAnalyzerView() {
   const { activeJob, updateActiveJobJD, applyJDAnalysis, aiConfig, setActiveTab, showToast } = useHiring();
   const [analyzing, setAnalyzing] = useState(false);
   const [rewriting, setRewriting] = useState(false);
   const [rewrittenJD, setRewrittenJD] = useState('');
-  const [activePanel, setActivePanel] = useState<'overview' | 'bias' | 'questions' | 'rewrite'>('overview');
+  const [activePanel, setActivePanel] = useState<'overview' | 'bias' | 'questions' | 'rewrite' | 'linkedin-post'>('overview');
+  const [postGenerating, setPostGenerating] = useState(false);
+  const [postText, setPostText] = useState('');
+  const [postHashtags, setPostHashtags] = useState<string[]>([]);
+  const [postOpts, setPostOpts] = useState<LinkedInJobPostOptions>(() => {
+    const prefs = loadIntegrations();
+    return {
+      tone: 'engaging',
+      includeCTC: true,
+      includeLocation: true,
+      includeNotice: true,
+      includeEmojis: true,
+      companyName: prefs.companyName || '',
+      applyContact: '',
+    };
+  });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const jd = activeJob.jdAnalysis;
+
+  const handleGenerateLinkedInPost = async () => {
+    if (!jd) return;
+    setPostGenerating(true);
+    setActivePanel('linkedin-post');
+    try {
+      const res = await generateLinkedInJobPost(jd, activeJob.rawJD, postOpts, aiConfig);
+      setPostText(res.post);
+      setPostHashtags(res.hashtags);
+      showToast(`Generated LinkedIn job post + ${res.hashtags.length} hashtags via ${res.meta.providerLabel}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Post generation failed', 'error');
+    } finally {
+      setPostGenerating(false);
+    }
+  };
+
+  const fullLinkedInPost = postText
+    ? `${postText.trim()}\n\n${postHashtags.join(' ')}`
+    : '';
 
   const handleAnalyze = async () => {
     if (!activeJob.rawJD.trim()) {
@@ -210,6 +254,7 @@ export function JDAnalyzerView() {
                     { id: 'bias', label: `Bias Audit (${jd.biasFlags.length})` },
                     { id: 'questions', label: `Interview Plan (${jd.interviewQuestions.length})` },
                     { id: 'rewrite', label: 'AI Rewrite' },
+                    { id: 'linkedin-post', label: 'LinkedIn Post' },
                   ].map((t) => (
                     <button
                       key={t.id}
@@ -435,6 +480,149 @@ export function JDAnalyzerView() {
                 ) : (
                   <div className="rounded-xl border border-dashed border-slate-300 p-10 text-center text-xs text-slate-500 dark:border-slate-700">
                     Click <strong>Generate Rewrite</strong> to produce an inclusive, bias-free version targeting 95+/100 JD quality.
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activePanel === 'linkedin-post' && (
+              <div className="card space-y-4 p-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="flex items-center gap-1.5 font-display text-sm font-bold text-slate-900 dark:text-white">
+                      <Share2 className="h-4 w-4 text-sky-500" /> AI LinkedIn Job Post Generator
+                    </h4>
+                    <p className="text-xs text-slate-500">Scroll-stopping hiring post with curated hashtags &amp; 1-click LinkedIn launch</p>
+                  </div>
+                  <button onClick={handleGenerateLinkedInPost} disabled={postGenerating} className="btn-primary text-xs">
+                    {postGenerating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Sparkles className="h-3.5 w-3.5" />}
+                    {postText ? 'Regenerate Post' : 'Generate LinkedIn Post'}
+                  </button>
+                </div>
+
+                {/* Controls */}
+                <div className="grid gap-3 rounded-xl border border-violet-200/70 bg-violet-50/40 p-3.5 dark:border-white/[0.08] dark:bg-white/[0.03] sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Tone</label>
+                    <select
+                      value={postOpts.tone}
+                      onChange={(e) => setPostOpts((p) => ({ ...p, tone: e.target.value as LinkedInJobPostOptions['tone'] }))}
+                      className="input-field py-1.5 text-xs"
+                    >
+                      <option value="engaging">Engaging &amp; Modern</option>
+                      <option value="startup">Startup / High-Growth</option>
+                      <option value="executive">Executive &amp; Formal</option>
+                      <option value="urgent">Urgent Hiring</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Company Name</label>
+                    <input
+                      value={postOpts.companyName || ''}
+                      onChange={(e) => setPostOpts((p) => ({ ...p, companyName: e.target.value }))}
+                      placeholder="Optional company name"
+                      className="input-field py-1.5 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-[10.5px] font-semibold uppercase tracking-wider text-slate-500">Apply Email / Link</label>
+                    <input
+                      value={postOpts.applyContact || ''}
+                      onChange={(e) => setPostOpts((p) => ({ ...p, applyContact: e.target.value }))}
+                      placeholder="careers@company.com or URL"
+                      className="input-field py-1.5 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-3 text-xs text-slate-600 dark:text-slate-300">
+                  {[
+                    { key: 'includeCTC' as const, label: 'Include ₹ CTC' },
+                    { key: 'includeLocation' as const, label: 'Include Location / Mode' },
+                    { key: 'includeNotice' as const, label: 'Include Notice Period' },
+                    { key: 'includeEmojis' as const, label: 'Include Emojis' },
+                  ].map((opt) => (
+                    <label key={opt.key} className="inline-flex cursor-pointer items-center gap-1.5">
+                      <input
+                        type="checkbox"
+                        checked={postOpts[opt.key]}
+                        onChange={(e) => setPostOpts((p) => ({ ...p, [opt.key]: e.target.checked }))}
+                        className="h-3.5 w-3.5 rounded accent-violet-600"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+
+                {postGenerating ? (
+                  <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-violet-300 p-10 dark:border-white/15">
+                    <Loader2 className="h-6 w-6 animate-spin text-violet-600" />
+                    <p className="mt-2 text-xs text-slate-500">AI is crafting your LinkedIn post &amp; trending hashtags...</p>
+                  </div>
+                ) : postText ? (
+                  <div className="space-y-3">
+                    <div className="relative">
+                      <textarea
+                        rows={11}
+                        value={postText}
+                        onChange={(e) => setPostText(e.target.value)}
+                        className="input-field resize-y text-xs leading-relaxed"
+                      />
+                      <span className="absolute bottom-2.5 right-3 rounded bg-white/80 px-1.5 py-0.5 font-mono text-[10px] tabular-nums text-slate-500 dark:bg-slate-900/80">
+                        {fullLinkedInPost.length} / 3000 chars
+                      </span>
+                    </div>
+
+                    {postHashtags.length > 0 && (
+                      <div className="space-y-1.5">
+                        <span className="label-xs flex items-center gap-1"><Hash className="h-3 w-3 text-cyan-500" /> Generated Hashtags</span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {postHashtags.map((tag) => (
+                            <span
+                              key={tag}
+                              className="chip bg-sky-50 text-sky-700 ring-1 ring-sky-200/70 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-500/30"
+                            >
+                              {tag}
+                              <button
+                                type="button"
+                                onClick={() => setPostHashtags((prev) => prev.filter((x) => x !== tag))}
+                                className="opacity-60 hover:opacity-100"
+                              >
+                                ×
+                              </button>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        onClick={async () => {
+                          await copyToClipboard(fullLinkedInPost);
+                          showToast('Post + hashtags copied to clipboard!');
+                        }}
+                        className="btn-secondary text-xs"
+                      >
+                        <Copy className="h-3.5 w-3.5" /> Copy Post + Hashtags
+                      </button>
+                      <a
+                        href={`https://www.linkedin.com/feed/?shareActive=true&text=${encodeURIComponent(fullLinkedInPost)}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={async () => {
+                          await copyToClipboard(fullLinkedInPost);
+                          showToast('Opened LinkedIn composer (post also copied as backup!)');
+                        }}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#0A66C2] px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#004182]"
+                      >
+                        Post on LinkedIn <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="rounded-xl border border-dashed border-violet-300/70 p-10 text-center text-xs text-slate-500 dark:border-white/10">
+                    Click <strong>Generate LinkedIn Post</strong> to create an engaging post with hook, key skills, ₹ CTC (optional), and curated hashtags ready to publish on LinkedIn.
                   </div>
                 )}
               </div>

@@ -571,21 +571,19 @@ export async function generateAIBooleanPack(
   const roleName = jd?.title || fallbackTitle || 'Target Role';
 
   if (aiConfig.provider !== 'local') {
-    const prompt = `You are a Master Technical & Corporate Sourcer specializing in LinkedIn Recruiter, Naukri Resdex, Google X-Ray, and Indeed.
+    const prompt = `You are a Master Technical & Corporate Sourcer specializing in LinkedIn Recruiter, Naukri Resdex, and Google X-Ray.
 Generate precision-crafted, syntax-valid Boolean search strings for this role.
 
 Role: ${roleName}
 Department: ${jd?.department || 'General'}
-Experience: ${jd ? `${jd.experienceMin}-${jd.experienceMax} yrs` : 'Not specified'}
 Strictness: ${config.strictness} (strict = tight AND matching, balanced = high signal + good volume, broad = maximum recall)
 Include synonyms: ${config.includeSynonyms}
 Open to Work boost: ${config.openToWorkBoost}
-Immediate Joiner / Notice Period boost: ${config.immediateJoinerBoost}
+Include Location in X-Ray ONLY: ${Boolean(config.includeLocationInXray)} (Locations: ${config.locations.join(', ') || jd?.location || 'none'})
 Current Titles: ${config.titles.join(', ') || roleName}
 Must-Have Skills: ${config.mustHave.join(', ') || jd?.mustHaveSkills.join(', ') || 'derive from role'}
 Optional Skills: ${config.optionalSkills.join(', ') || jd?.niceToHaveSkills.join(', ') || 'none'}
-Locations: ${config.locations.join(', ') || jd?.location || 'any'}
-Exclude: ${config.exclude.join(', ') || 'intern, recruiter, trainer'}
+Exclude: ${config.exclude.join(', ') || 'intern, fresher, recruiter, trainer'}
 
 Return ONLY valid JSON:
 {
@@ -595,6 +593,7 @@ Return ONLY valid JSON:
   "exclude": string[],
   "strings": {
     "linkedin": string,
+    "linkedin-special": string,
     "naukri": string,
     "xray-linkedin": string,
     "xray-github": string,
@@ -603,22 +602,25 @@ Return ONLY valid JSON:
   "notes": string
 }
 
-Syntax rules:
-- Use UPPERCASE AND, OR, NOT with perfectly balanced parentheses and quotes.
-- "naukri": concise Resdex Boolean (under 350 chars), NO site: operator, include common Indian title/skill variations.
-- "xray-linkedin": start with site:linkedin.com/in/ and exclude -intitle:jobs -inurl:dir.
-- "xray-github": start with site:github.com (or relevant portfolio domain for non-engineering roles) with -inurl:tab -inurl:issues.
-- "indeed": use title:(...) and minus exclusions.
-- Add 2-4 high-signal alternate titles and synonyms.`;
+STRICT SOURCING RULES (DO NOT VIOLATE):
+1. NEVER use the literal "&" symbol in any Boolean string — replace with AND or OR!
+2. NEVER split "CI/CD" into "CI OR CD" — keep it as ("CI/CD" OR CICD).
+3. NEVER put Location, Experience Range, CTC, Salary, or Notice Period keywords inside "linkedin", "linkedin-special", "naukri", or "indeed" Boolean strings! Recruiters apply those in the dedicated platform filter dropdowns.
+4. Use UPPERCASE AND, OR, NOT with perfectly balanced parentheses and quotes.
+5. "naukri": crisp pure-skills Resdex Boolean (under 320 chars), NO site:, NO location, NO exp, NO CTC, NO notice period.
+6. "linkedin-special": passive builder power query combining role titles + core skills + action/ownership terms ("built" OR "architected" OR "owned" OR "led") while excluding recruiters/staffing/hiring managers.
+7. "xray-linkedin": start with site:linkedin.com/in/ and exclude -intitle:jobs -inurl:dir -"hiring now".
+8. "xray-github": start with site:github.com with -inurl:tab -inurl:issues -inurl:pull.
+9. "indeed": use title:(...) and minus exclusions, NO location or exp.`;
 
     try {
       const res = await callLLM(
         [
-          { role: 'system', content: 'Return strict valid JSON only with syntactically valid Boolean queries.' },
+          { role: 'system', content: 'Return strict valid JSON only. Zero "&" symbols. Zero location/exp/CTC/notice filters inside Naukri or LinkedIn Booleans.' },
           { role: 'user', content: prompt },
         ],
         aiConfig,
-        { maxTokens: 1600, timeoutMs: 28000, jsonMode: true }
+        { maxTokens: 1800, timeoutMs: 30000, jsonMode: true }
       );
       const parsed = extractJsonObject<{
         titles?: string[];
@@ -644,12 +646,13 @@ Syntax rules:
           exclude: mergeUnique(config.exclude, parsed.exclude || [], 8),
           aiGeneratedStrings: {
             linkedin: cleanBool('linkedin'),
+            'linkedin-special': cleanBool('linkedin-special'),
             naukri: cleanBool('naukri'),
             'xray-linkedin': cleanBool('xray-linkedin'),
             'xray-github': cleanBool('xray-github'),
             indeed: cleanBool('indeed'),
           },
-          aiNotes: parsed.notes || 'AI crafted & syntax-verified platform-native Boolean queries with balanced parentheses.',
+          aiNotes: parsed.notes || 'Pure skills & title Booleans — set Location, Experience, CTC & Notice Period separately in Resdex / LinkedIn filters.',
           meta: res.meta,
         };
       }
@@ -679,14 +682,146 @@ Syntax rules:
     exclude: nextExclude,
     aiGeneratedStrings: {
       linkedin: generateBooleanString(updatedCfg, 'linkedin'),
+      'linkedin-special': generateBooleanString(updatedCfg, 'linkedin-special'),
       naukri: generateBooleanString(updatedCfg, 'naukri'),
       'xray-linkedin': generateBooleanString(updatedCfg, 'xray-linkedin'),
       'xray-github': generateBooleanString(updatedCfg, 'xray-github'),
       indeed: generateBooleanString(updatedCfg, 'indeed'),
     },
-    aiNotes: 'Built locally with synonym expansion and syntax linting. Enable Live Free AI or BYOK for deeper contextual Boolean tuning.',
-    meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-Sourcer-v3', latencyMs: 12 },
+    aiNotes: 'Pure skills & title Booleans (no "&", no location/exp/CTC/notice). Apply those separately in Naukri Resdex & LinkedIn filter panels.',
+    meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-Sourcer-v4', latencyMs: 12 },
   };
+}
+
+export interface LinkedInJobPostOptions {
+  tone: 'engaging' | 'executive' | 'startup' | 'urgent';
+  includeCTC: boolean;
+  includeLocation: boolean;
+  includeNotice: boolean;
+  includeEmojis: boolean;
+  companyName?: string;
+  applyContact?: string;
+}
+
+export async function generateLinkedInJobPost(
+  jd: JDAnalysis,
+  rawJD: string,
+  opts: LinkedInJobPostOptions,
+  aiConfig: AIProviderConfig
+): Promise<{ post: string; hashtags: string[]; meta: AIResultMeta }> {
+  const startedAt = Date.now();
+  const company = opts.companyName?.trim() || 'our team';
+  const applyLine = opts.applyContact?.trim()
+    ? `📩 Apply / share your CV: ${opts.applyContact.trim()}`
+    : `📩 Interested? Drop a comment "Interested" or DM me your resume directly!`;
+
+  if (aiConfig.provider !== 'local') {
+    const prompt = `Write a scroll-stopping, high-conversion LinkedIn hiring post for the job below.
+Tone: ${opts.tone}
+Company Name: ${company}
+Include ₹ CTC Band (${jd.ctcRange}): ${opts.includeCTC}
+Include Location/Mode (${jd.location} / ${jd.workMode}): ${opts.includeLocation}
+Include Experience & Notice (${jd.experienceMin}-${jd.experienceMax} yrs, ${jd.noticePeriodPreference}): ${opts.includeNotice}
+Include Emojis: ${opts.includeEmojis}
+Apply Instruction: ${applyLine}
+
+Return ONLY valid JSON:
+{
+  "post": string,
+  "hashtags": string[]
+}
+
+Rules:
+- Strong scroll-stopping opening hook (1-2 lines).
+- Short readable paragraphs & crisp bullets (no walls of text).
+- Keep total post under 1,800 characters so LinkedIn doesn't cut off key info.
+- Express compensation strictly in Indian Rupees (₹ LPA / ₹ Cr) if included.
+- Generate 8-12 targeted, high-reach hashtags (mix of role, top skills, city/India, and hiring tags — each starting with #).
+
+Job Summary: ${jd.summary}
+Must-Have Skills: ${jd.mustHaveSkills.join(', ')}
+Nice-to-Have: ${jd.niceToHaveSkills.join(', ')}
+Responsibilities: ${jd.responsibilities.slice(0, 4).join(' | ')}
+Original JD snippet: ${rawJD.slice(0, 2200)}`;
+
+    try {
+      const res = await callLLM(
+        [
+          { role: 'system', content: 'Return strict valid JSON only with a polished LinkedIn job post and relevant #hashtags.' },
+          { role: 'user', content: prompt },
+        ],
+        aiConfig,
+        { maxTokens: 1200, timeoutMs: 28000, jsonMode: true }
+      );
+      const parsed = extractJsonObject<{ post?: string; hashtags?: string[] }>(res.text);
+      if (parsed?.post && parsed.post.trim().length > 40) {
+        const cleanTags = Array.isArray(parsed.hashtags)
+          ? parsed.hashtags.map((h) => (String(h).trim().startsWith('#') ? String(h).trim() : `#${String(h).replace(/[^a-zA-Z0-9]/g, '')}`)).filter((h) => h.length > 2)
+          : [];
+        return {
+          post: parsed.post.trim(),
+          hashtags: cleanTags.length ? cleanTags.slice(0, 12) : buildFallbackHashtags(jd),
+          meta: res.meta,
+        };
+      }
+    } catch (err) {
+      if (!aiConfig.autoFallbackLocal) throw err;
+    }
+  }
+
+  // Sharp deterministic LinkedIn post fallback
+  const e = (icon: string) => (opts.includeEmojis ? `${icon} ` : '');
+  const hookMap: Record<LinkedInJobPostOptions['tone'], string> = {
+    engaging: `${e('🚀')}We're hiring a **${jd.title}** to join ${company}!`,
+    executive: `${e('📌')}Career Opportunity: ${jd.title} at ${company}.`,
+    startup: `${e('🔥')}Love building from zero to scale? ${company} is looking for a ${jd.title}!`,
+    urgent: `${e('⚡')}Urgent Opening — ${jd.title} | ${company} is actively interviewing this week!`,
+  };
+
+  const quickFacts: string[] = [];
+  quickFacts.push(`${e('💼')}Experience: ${jd.experienceMin}–${jd.experienceMax} years`);
+  if (opts.includeLocation) quickFacts.push(`${e('📍')}Location: ${jd.location !== 'Not specified' ? jd.location : 'Flexible'} (${jd.workMode})`);
+  if (opts.includeCTC) quickFacts.push(`${e('💰')}CTC: ${jd.ctcRange}`);
+  if (opts.includeNotice && jd.noticePeriodPreference !== 'Not specified') quickFacts.push(`${e('⏱')}Notice Period: ${jd.noticePeriodPreference}`);
+
+  const bullets = jd.mustHaveSkills.slice(0, 6).map((s) => `${e('•')}${s}`).join('\n');
+  const post = [
+    hookMap[opts.tone].replace(/\*\*/g, ''),
+    '',
+    `If you enjoy solving real-world problems with measurable impact, we'd love to connect.`,
+    '',
+    ...quickFacts,
+    '',
+    `${e('🛠')}Key Skills We're Looking For:`,
+    bullets,
+    '',
+    jd.responsibilities[0] ? `${e('🎯')}What You'll Own:\n- ${jd.responsibilities.slice(0, 2).join('\n- ')}\n` : '',
+    applyLine.replace(/^📩\s*/, opts.includeEmojis ? '📩 ' : ''),
+    `Know someone who would be a great fit? Tag them or share this post!`,
+  ]
+    .filter((l, i, arr) => !(l === '' && arr[i - 1] === ''))
+    .join('\n');
+
+  return {
+    post: post.trim(),
+    hashtags: buildFallbackHashtags(jd),
+    meta: { engine: 'local-engine', providerLabel: 'Local AI Engine', model: 'HireIQ-PostAI-v1', latencyMs: Date.now() - startedAt },
+  };
+}
+
+function buildFallbackHashtags(jd: JDAnalysis): string[] {
+  const tagify = (s: string) => `#${s.replace(/[^a-zA-Z0-9]+/g, '')}`;
+  const raw = [
+    '#Hiring',
+    '#NowHiring',
+    tagify(jd.title),
+    ...jd.mustHaveSkills.slice(0, 4).map((s) => tagify(s.split('/')[0])),
+    ...(jd.location !== 'Not specified' ? [tagify(`${jd.location.split(',')[0].trim()}Jobs`)] : []),
+    '#JobsInIndia',
+    '#CareerOpportunity',
+    '#TechHiring',
+  ];
+  return Array.from(new Set(raw.filter((t) => t.length > 2 && t.length < 28))).slice(0, 12);
 }
 
 /**

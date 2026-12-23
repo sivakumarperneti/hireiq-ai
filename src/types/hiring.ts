@@ -84,6 +84,7 @@ export interface JDAnalysis {
 
 export type BooleanPlatform =
   | 'linkedin'
+  | 'linkedin-special'
   | 'naukri'
   | 'xray-linkedin'
   | 'xray-github'
@@ -100,6 +101,7 @@ export interface BooleanConfig {
   education: string[];
   strictness: BooleanStrictness;
   includeSynonyms: boolean;
+  includeLocationInXray?: boolean;
   openToWorkBoost: boolean;
   immediateJoinerBoost: boolean;
   aiGeneratedStrings?: Partial<Record<BooleanPlatform, string>>;

@@ -249,10 +249,17 @@ function guessTitle(text: string): string {
     if (labeled && labeled[1].trim().length >= 3) return labeled[1].trim();
   }
   const hiringMatch = text.match(/(?:looking for|hiring|seeking)\s+(?:a|an)\s+([A-Z][A-Za-z0-9/+\- &]{3,50}?)(?:\s+to\s+|\s+with\s+|\s+who\s+|\.|,|\n)/);
-  if (hiringMatch) return hiringMatch[1].trim();
+  if (hiringMatch && !/^[^\w]*$/.test(hiringMatch[1])) return hiringMatch[1].trim();
 
+  const roleWordRe = /\b(engineer|developer|architect|lead|manager|analyst|designer|consultant|specialist|scientist|administrator|recruiter|executive|officer|accountant|coordinator|sdet|tester|devops|sre|director|head|vp|intern|associate)\b/i;
+  for (const line of lines.slice(0, 10)) {
+    const cleaned = line.replace(/[*_`]/g, '').trim();
+    if (cleaned.length >= 4 && cleaned.length <= 68 && roleWordRe.test(cleaned) && !/^(about us|company|overview|job description|responsibilities|requirements)/i.test(cleaned)) {
+      return cleaned;
+    }
+  }
   for (const line of lines.slice(0, 5)) {
-    if (line.length >= 4 && line.length <= 72 && !/^(about us|company overview|job description|overview)/i.test(line)) {
+    if (line.length >= 4 && line.length <= 68 && !/^(about us|company overview|job description|overview)/i.test(line)) {
       return line.replace(/[*_`]/g, '').trim();
     }
   }
@@ -521,6 +528,7 @@ export function lintBooleanString(query: string, platform: BooleanPlatform): str
   if (quotes % 2 !== 0) warnings.push('Unclosed quotation mark `"` detected.');
 
   if (/\s(and|or|not)\s/.test(query)) warnings.push('Lowercase boolean operator found — use uppercase AND / OR / NOT.');
+  if (/\s&\s/.test(query)) warnings.push('Literal `&` found in Boolean — replace with AND/OR (click Auto-Fix Syntax).');
   if (platform === 'naukri' && query.includes('site:')) warnings.push('Remove `site:` operators when pasting into Naukri Resdex.');
   if (platform === 'naukri' && query.length > 400) warnings.push(`Query is ${query.length} chars — Naukri Resdex works best under 350–400 chars.`);
   if (platform === 'linkedin' && query.length > 1000) warnings.push(`Query is ${query.length} chars — exceeds LinkedIn keyword limits (~1,000 chars).`);
@@ -529,8 +537,24 @@ export function lintBooleanString(query: string, platform: BooleanPlatform): str
 }
 
 /**
- * Repairs quotes, operator casing, dangling operators, and unbalanced parentheses
- * so every Boolean string (local OR AI-generated) is 100% syntactically valid.
+ * Splits display phrases containing '&' (like "Frontend & DevOps") into clean individual
+ * Boolean terms so literal '&' symbols never break search recall on LinkedIn or Naukri.
+ */
+function splitAmpersandTerms(term: string): string[] {
+  const clean = term.trim().replace(/^["']|["']$/g, '');
+  if (!clean) return [];
+  // Keep legitimate acronyms like R&D, M&A, P&L intact
+  if (/^[A-Za-z]&[A-Za-z]$/.test(clean)) return [clean];
+  if (!clean.includes('&')) return [clean];
+  return clean
+    .split(/\s*&\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2);
+}
+
+/**
+ * Repairs quotes, stray '&' symbols, operator casing, dangling operators, and unbalanced
+ * parentheses so every Boolean string (local OR AI-generated) is 100% syntactically valid.
  */
 export function sanitizeAndRepairBoolean(raw: string, platform: BooleanPlatform): string {
   if (!raw || !raw.trim()) return '';
@@ -551,12 +575,27 @@ export function sanitizeAndRepairBoolean(raw: string, platform: BooleanPlatform)
     q = q.slice(0, lastIdx) + q.slice(lastIdx + 1);
   }
 
-  // Uppercase standalone boolean operators OUTSIDE quoted strings
+  // Eliminate literal '&' inside quotes like "Frontend & DevOps" -> ("Frontend" OR "DevOps")
+  // and replace standalone '&' outside quotes with uppercase AND.
+  q = q.replace(/"([^"]*\s&\s[^"]*)"/g, (_, inner: string) => {
+    const pieces = inner
+      .split(/\s*&\s*/)
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 2)
+      .map((s) => (/\s/.test(s) ? `"${s}"` : s));
+    return pieces.length > 1 ? `(${pieces.join(' OR ')})` : pieces[0] || '';
+  });
+
+  // Uppercase standalone boolean operators & replace '&' OUTSIDE quoted strings
   const parts = q.split(/("[^"]*")/g);
   q = parts
     .map((segment, idx) => {
-      if (idx % 2 === 1) return segment; // keep quoted literal untouched
+      if (idx % 2 === 1) return segment;
       return segment
+        .replace(/\s+&\s+/g, ' AND ')
+        .replace(/(\w)\s*&\s*(\w)/g, (_, a: string, b: string) =>
+          a.length === 1 && b.length === 1 ? `${a}&${b}` : `${a} AND ${b}`
+        )
         .replace(/\(\s+/g, '(')
         .replace(/\s+\)/g, ')')
         .replace(/\band\b/gi, 'AND')
@@ -590,7 +629,6 @@ export function sanitizeAndRepairBoolean(raw: string, platform: BooleanPlatform)
     }
   }
   if (depth > 0) {
-    // Only place closers before trailing NOT/minus if that trailing clause has NO unclosed '(' of its own
     const negIdx = balanced.search(/\s+(?:NOT\s|\-[a-zA-Z"])/);
     const closers = ')'.repeat(depth);
     if (negIdx !== -1 && !balanced.slice(negIdx).includes('(')) {
@@ -641,40 +679,55 @@ function expandSkillToTerms(skill: string, includeSynonyms: boolean): string[] {
   const clean = skill.trim();
   if (!clean) return [];
 
+  // Special-case well-known slash acronyms so e.g. CI/CD NEVER splits into "CI OR CD"
+  const low = clean.toLowerCase();
+  if (low === 'ci/cd' || low === 'cicd') {
+    return includeSynonyms ? ['CI/CD', 'CICD', 'Jenkins', 'GitHub Actions'] : ['CI/CD', 'CICD'];
+  }
+  if (low === 'html/css') {
+    return includeSynonyms ? ['HTML', 'HTML5', 'CSS', 'CSS3'] : ['HTML', 'CSS'];
+  }
+  if (low === 'c# / .net' || low === 'c#/.net') {
+    return includeSynonyms ? ['C#', '.NET', 'ASP.NET Core'] : ['C#', '.NET'];
+  }
+  if (low === 'ux / ui / figma' || low === 'ui/ux') {
+    return includeSynonyms ? ['UI/UX', 'UX Design', 'Figma'] : ['UI/UX', 'Figma'];
+  }
+
   const entry =
-    SKILL_TAXONOMY.find((t) => t.canonical.toLowerCase() === clean.toLowerCase()) ||
-    SKILL_TAXONOMY.find((t) => t.aliases.some((a) => a.toLowerCase() === clean.toLowerCase()));
+    SKILL_TAXONOMY.find((t) => t.canonical.toLowerCase() === low) ||
+    SKILL_TAXONOMY.find((t) => t.aliases.some((a) => a.toLowerCase() === low));
 
   if (entry) {
     // Strip display decorators like "(Golang)" or "/ Queues" from canonical name
     const primaryParts = entry.canonical
       .replace(/\(([^)]+)\)/g, ' / $1')
       .split(/\s*\/\s*/)
+      .flatMap(splitAmpersandTerms)
       .map((s) => s.trim())
-      .filter((s) => s && !/^(queues|appsec|iac|sre|cwv|analytics|hr|bfsi)$/i.test(s));
+      .filter((s) => s && !/^(queues|appsec|iac|sre|cwv|analytics|hr|bfsi|ci|cd)$/i.test(s));
 
     if (!includeSynonyms) {
       return Array.from(new Set(primaryParts.length ? primaryParts : [entry.aliases[0]])).slice(0, 2);
     }
 
     const synList = entry.aliases
-      .filter((a) => a.length >= 2 && a.length <= 24)
+      .filter((a) => a.length >= 2 && a.length <= 24 && !/^(ci|cd)$/i.test(a))
       .slice(0, 3)
       .map((a) => (a.length <= 4 ? a.toUpperCase() : a.replace(/\b\w/g, (c) => c.toUpperCase())));
 
-    // Preserve proper casing for well-known terms
     const prettyCase = (s: string) => {
       const map: Record<string, string> = {
         nodejs: 'NodeJS', 'node.js': 'Node.js', reactjs: 'ReactJS', 'react.js': 'React.js',
         nextjs: 'NextJS', 'next.js': 'Next.js', vuejs: 'VueJS', 'vue.js': 'Vue.js',
-        springboot: 'SpringBoot', 'spring boot': 'Spring Boot', javascript: 'JavaScript',
-        typescript: 'TypeScript', postgresql: 'PostgreSQL', mongodb: 'MongoDB',
-        graphql: 'GraphQL', restful: 'RESTful', 'rest api': 'REST API',
+        springboot: 'SpringBoot', 'spring boot': 'Spring Boot', 'spring mvc': 'Spring MVC',
+        javascript: 'JavaScript', typescript: 'TypeScript', postgresql: 'PostgreSQL',
+        mongodb: 'MongoDB', graphql: 'GraphQL', restful: 'RESTful', 'rest api': 'REST API',
         'rest apis': 'REST APIs', devops: 'DevOps', 'ci/cd': 'CI/CD', cicd: 'CICD',
         'github actions': 'GitHub Actions', 'power bi': 'Power BI', mysql: 'MySQL',
         mssql: 'MSSQL', genai: 'GenAI', 'generative ai': 'Generative AI',
         fastapi: 'FastAPI', pytorch: 'PyTorch', tensorflow: 'TensorFlow',
-        pyspark: 'PySpark', bigquery: 'BigQuery', opensearch: 'OpenSearch',
+        pyspark: 'PySpark', bigquery: 'BigQuery', opensearch: 'OpenSearch', rabbitmq: 'RabbitMQ',
       };
       return map[s.toLowerCase()] || s;
     };
@@ -691,20 +744,21 @@ function expandSkillToTerms(skill: string, includeSynonyms: boolean): string[] {
     return combined;
   }
 
-  // Custom skill: remove parenthetical notes and split display slashes (except CI/CD, UI/UX, TCP/IP, C#/.NET)
+  // Custom skill: keep protected acronyms intact, split display slashes & '&' cleanly
   if (/^(ci\/cd|ui\/ux|tcp\/ip|pl\/sql|s\/4hana|b2b|a\/b)/i.test(clean)) {
     return [clean];
   }
   return clean
     .replace(/\(([^)]+)\)/g, ' ')
     .split(/\s*\/\s*/)
+    .flatMap(splitAmpersandTerms)
     .map((s) => s.trim())
     .filter((s) => s.length >= 2)
     .slice(0, 3);
 }
 
 export function generateBooleanString(config: BooleanConfig, platform: BooleanPlatform): string {
-  // Always sanitize AI-generated overrides so parentheses/operators are guaranteed valid!
+  // Always sanitize AI-generated overrides so parentheses/operators/'&' are guaranteed valid!
   const aiOverride = config.aiGeneratedStrings?.[platform];
   if (aiOverride && aiOverride.trim()) {
     return sanitizeAndRepairBoolean(aiOverride, platform);
@@ -713,8 +767,7 @@ export function generateBooleanString(config: BooleanConfig, platform: BooleanPl
   if (
     config.titles.length === 0 &&
     config.mustHave.length === 0 &&
-    config.optionalSkills.length === 0 &&
-    config.locations.length === 0
+    config.optionalSkills.length === 0
   ) {
     return '';
   }
@@ -722,19 +775,28 @@ export function generateBooleanString(config: BooleanConfig, platform: BooleanPl
   const quote = (s: string) => {
     const clean = s.trim().replace(/["()]/g, '');
     if (!clean) return '';
-    return /[\s/.+#&-]/.test(clean) ? `"${clean}"` : clean;
+    return /[\s/.+#-]/.test(clean) ? `"${clean}"` : clean;
   };
 
   const makeOrGroup = (rawTerms: string[]): string => {
-    const unique = Array.from(new Set(rawTerms.map(quote).filter(Boolean)));
+    const expanded = rawTerms.flatMap(splitAmpersandTerms);
+    const seen = new Set<string>();
+    const unique: string[] = [];
+    for (const t of expanded) {
+      const q = quote(t);
+      if (!q) continue;
+      const key = q.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      unique.push(q);
+    }
     if (unique.length === 0) return '';
     if (unique.length === 1) return unique[0];
     return `(${unique.join(' OR ')})`;
   };
 
   const buildSkillGroup = (term: string): string => {
-    const expanded = expandSkillToTerms(term, config.includeSynonyms);
-    return makeOrGroup(expanded);
+    return makeOrGroup(expandSkillToTerms(term, config.includeSynonyms));
   };
 
   const titleGroup = makeOrGroup(config.titles);
@@ -757,13 +819,11 @@ export function generateBooleanString(config: BooleanConfig, platform: BooleanPl
     .flatMap((t) => expandSkillToTerms(t, false));
   const optGroup = config.strictness !== 'strict' ? makeOrGroup(optTerms) : '';
 
-  const locGroup = makeOrGroup(config.locations);
-  const eduGroup = makeOrGroup(config.education);
-  const excludeTerms = Array.from(new Set(config.exclude.map(quote).filter(Boolean)));
-
-  const joinerBoost = config.immediateJoinerBoost
-    ? '("immediate joiner" OR "serving notice" OR "15 days" OR "available immediately")'
-    : '';
+  // IMPORTANT: NEVER include location, experience range, CTC, or notice period inside
+  // Naukri Resdex, LinkedIn Recruiter, LinkedIn Special, or Indeed keyword Boolean strings —
+  // recruiters set those in dedicated platform filter dropdowns!
+  const xrayLocGroup = config.includeLocationInXray ? makeOrGroup(config.locations) : '';
+  const excludeTerms = Array.from(new Set(config.exclude.flatMap(splitAmpersandTerms).map(quote).filter(Boolean)));
   const openBoost = config.openToWorkBoost
     ? '("open to work" OR "open to opportunities" OR "actively looking")'
     : '';
@@ -771,27 +831,37 @@ export function generateBooleanString(config: BooleanConfig, platform: BooleanPl
   let raw = '';
 
   if (platform === 'xray-linkedin') {
-    const parts = ['site:linkedin.com/in/', titleGroup, ...mustGroups, optGroup, locGroup, eduGroup, joinerBoost, openBoost].filter(Boolean);
-    const negs = [...excludeTerms, 'intitle:jobs', 'inurl:dir'].map((e) => `-${e}`).join(' ');
+    // Pure Google X-Ray targeting public LinkedIn profiles (excludes jobs/directories/recruiters)
+    const parts = ['site:linkedin.com/in/', titleGroup, ...mustGroups, optGroup, xrayLocGroup, openBoost].filter(Boolean);
+    const negs = Array.from(new Set([...excludeTerms, 'intitle:jobs', 'inurl:dir', '"hiring now"'])).map((e) => `-${e}`).join(' ');
     raw = `${parts.join(' ')} ${negs}`;
   } else if (platform === 'xray-github') {
-    const parts = ['site:github.com', titleGroup, ...mustGroups, locGroup, '-inurl:tab', '-inurl:issues', '-inurl:pull'].filter(Boolean);
+    const parts = ['site:github.com', titleGroup, ...mustGroups, xrayLocGroup, '-inurl:tab', '-inurl:issues', '-inurl:pull'].filter(Boolean);
     const negs = excludeTerms.slice(0, 4).map((e) => `-${e}`).join(' ');
     raw = `${parts.join(' ')} ${negs}`;
   } else if (platform === 'naukri') {
-    // Naukri Resdex prefers concise AND/OR/NOT with clean parentheses, under ~350 chars
-    const compactMust = config.mustHave.slice(0, 5).map((t) => makeOrGroup(expandSkillToTerms(t, false))).filter(Boolean);
-    const parts = [titleGroup, ...compactMust, optGroup, locGroup, joinerBoost].filter(Boolean);
+    // Naukri Resdex: PURE skills & titles only (NO location, NO exp, NO notice, NO CTC, NO site:, NO '&')
+    const compactMust = Array.from(new Set(config.mustHave.slice(0, 6).map((t) => makeOrGroup(expandSkillToTerms(t, false))).filter(Boolean)));
+    const parts = [titleGroup, ...compactMust, optGroup].filter(Boolean);
     const negs = excludeTerms.length ? `NOT (${excludeTerms.slice(0, 5).join(' OR ')})` : '';
     raw = `${parts.join(' AND ')}${negs ? ` ${negs}` : ''}`;
+  } else if (platform === 'linkedin-special') {
+    // LinkedIn Special Power Search: high-signal passive candidate query targeting builders/owners
+    // (excludes recruiters/agencies/talent teams & avoids location/exp noise)
+    const powerExclusions = Array.from(
+      new Set([...excludeTerms, 'recruiter', '"talent acquisition"', 'staffing', 'consultant', '"we are hiring"'])
+    );
+    const signalBoost = '("built" OR "architected" OR "owned" OR "led" OR "deployed" OR "launched")';
+    const parts = [titleGroup, ...mustGroups.slice(0, 4), optGroup, openBoost || signalBoost].filter(Boolean);
+    raw = `${parts.join(' AND ')} NOT (${powerExclusions.join(' OR ')})`;
   } else if (platform === 'indeed') {
     const titlePart = titleGroup ? `title:${titleGroup}` : '';
-    const parts = [titlePart, ...mustGroups, optGroup, locGroup, joinerBoost].filter(Boolean);
+    const parts = [titlePart, ...mustGroups, optGroup].filter(Boolean);
     const negs = excludeTerms.map((e) => `-${e}`).join(' ');
     raw = `${parts.join(' ')} ${negs}`;
   } else {
-    // LinkedIn Recruiter default — explicit AND between every parenthesized group
-    const parts = [titleGroup, ...mustGroups, optGroup, locGroup, eduGroup, joinerBoost, openBoost].filter(Boolean);
+    // LinkedIn Recruiter: pure title & skills Boolean (NO location/exp/CTC/notice filters!)
+    const parts = [titleGroup, ...mustGroups, optGroup, openBoost].filter(Boolean);
     const negs = excludeTerms.length ? `NOT (${excludeTerms.join(' OR ')})` : '';
     raw = `${parts.join(' AND ')}${negs ? ` ${negs}` : ''}`;
   }
