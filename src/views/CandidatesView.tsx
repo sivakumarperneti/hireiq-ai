@@ -3,6 +3,7 @@ import {
   ArrowUpDown,
   Columns3,
   Download,
+  FileDown,
   FileJson,
   FileSpreadsheet,
   FileText,
@@ -15,6 +16,8 @@ import { CompareModal } from '../components/CompareModal';
 import { ScoreRing } from '../components/ScoreRing';
 import { useHiring } from '../store/useHiringStore';
 import { Candidate, PipelineStage } from '../types/hiring';
+import { enrichCandidateInsights } from '../utils/candidateInsights';
+import { downloadCandidateScorecardPDF } from '../utils/documentExport';
 import { exportCandidatesCSV, exportJobJSON, exportJobReportMarkdown } from '../utils/exportUtils';
 
 const PIPELINE_COLUMNS: { id: PipelineStage; label: string; color: string }[] = [
@@ -250,20 +253,23 @@ export function CandidatesView({
                   <th className="px-3 py-3">Candidate</th>
                   <th className="px-3 py-3">Exp</th>
                   <th className="hidden px-3 py-3 md:table-cell">Matched Skills</th>
-                  <th className="hidden px-3 py-3 xl:table-cell">Missing</th>
+                  <th className="hidden px-3 py-3 xl:table-cell">Gap Severity</th>
                   <th className="px-3 py-3">Stage</th>
                   <th className="px-3 py-3 text-right">Action</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {filtered.map((c) => {
+                {filtered.map((rawC) => {
+                  const c = enrichCandidateInsights(rawC, activeJob.jdAnalysis);
                   const checked = selectedIds.includes(c.id);
+                  const criticalCount = (c.missingSkillAnalysis || []).filter((g) => g.severity === 'Critical').length;
+                  const modCount = (c.missingSkillAnalysis || []).filter((g) => g.severity === 'Moderate').length;
                   return (
                     <tr
                       key={c.id}
                       onClick={() => onSelectCandidate(c)}
-                      className={`cursor-pointer transition-colors hover:bg-brand-50/40 dark:hover:bg-slate-800/50 ${
-                        checked ? 'bg-brand-50/30 dark:bg-brand-500/5' : ''
+                      className={`cursor-pointer transition-colors hover:bg-violet-50/40 dark:hover:bg-white/[0.04] ${
+                        checked ? 'bg-violet-50/30 dark:bg-violet-500/5' : ''
                       }`}
                     >
                       <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
@@ -272,7 +278,7 @@ export function CandidatesView({
                           checked={checked}
                           onChange={() => toggleSelect(c.id)}
                           aria-label={`Select ${c.name} for comparison`}
-                          className="h-4 w-4 rounded accent-brand-600"
+                          className="h-4 w-4 rounded accent-violet-600"
                         />
                       </td>
                       <td className="px-3 py-3">
@@ -281,13 +287,16 @@ export function CandidatesView({
                           <span className="hidden text-[11px] font-semibold text-slate-500 2xl:inline">{c.verdict}</span>
                         </div>
                       </td>
-                      <td className="max-w-[200px] px-3 py-3">
+                      <td className="max-w-[230px] px-3 py-3">
                         <p className="truncate font-display text-sm font-bold text-slate-900 dark:text-white">{c.name}</p>
                         <p className="truncate text-xs text-slate-500">
-                          {c.currentTitle} @ {c.currentCompany}
+                          {c.currentTitle} @ <span className="font-semibold text-violet-600 dark:text-cyan-300">{c.currentCompany}</span>
                         </p>
+                        <span className="mt-0.5 inline-block text-[10px] font-medium text-emerald-600 dark:text-emerald-400">
+                          {c.stabilityAnalysis?.label} • {c.stabilityAnalysis?.averageTenureLabel}
+                        </span>
                       </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold text-slate-700 dark:text-slate-300">
+                      <td className="whitespace-nowrap px-3 py-3 text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-300">
                         {c.yearsExperience} yrs
                       </td>
                       <td className="hidden px-3 py-3 md:table-cell">
@@ -303,13 +312,20 @@ export function CandidatesView({
                         </div>
                       </td>
                       <td className="hidden px-3 py-3 xl:table-cell">
-                        <div className="flex max-w-[150px] flex-wrap gap-1">
-                          {c.missingSkills.slice(0, 2).map((s) => (
-                            <span key={s} className="chip bg-rose-50 py-0.5 text-[10px] text-rose-600 dark:bg-rose-500/15 dark:text-rose-300">
-                              {s}
+                        <div className="flex max-w-[160px] flex-wrap gap-1">
+                          {criticalCount > 0 ? (
+                            <span className="chip bg-rose-100 py-0.5 text-[10px] font-bold text-rose-700 dark:bg-rose-500/20 dark:text-rose-300">
+                              {criticalCount} Critical
                             </span>
-                          ))}
-                          {c.missingSkills.length === 0 && (
+                          ) : modCount > 0 ? (
+                            <span className="chip bg-amber-100 py-0.5 text-[10px] font-bold text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">
+                              {modCount} Trainable
+                            </span>
+                          ) : c.missingSkills.length > 0 ? (
+                            <span className="chip bg-slate-100 py-0.5 text-[10px] text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                              Minor only
+                            </span>
+                          ) : (
                             <span className="text-[10px] font-medium text-emerald-600">Full match</span>
                           )}
                         </div>
@@ -328,15 +344,29 @@ export function CandidatesView({
                         </select>
                       </td>
                       <td className="px-3 py-3 text-right">
-                        <button
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            onSelectCandidate(c);
-                          }}
-                          className="btn-ghost px-2.5 py-1.5 text-xs text-brand-600 dark:text-brand-400"
-                        >
-                          Inspect
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              downloadCandidateScorecardPDF(c, activeJob);
+                              showToast(`Downloaded ${c.name}'s Scorecard PDF`);
+                            }}
+                            title="Download Scorecard PDF"
+                            aria-label={`Download ${c.name} scorecard PDF`}
+                            className="btn-ghost p-1.5 text-slate-500 hover:text-violet-600"
+                          >
+                            <FileDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectCandidate(c);
+                            }}
+                            className="btn-ghost px-2.5 py-1.5 text-xs text-violet-600 dark:text-cyan-400"
+                          >
+                            Evaluate
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );

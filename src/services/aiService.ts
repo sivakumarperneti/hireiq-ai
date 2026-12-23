@@ -19,6 +19,7 @@ import {
   sanitizeAndRepairBoolean,
   screenResumeLocally,
 } from '../utils/localAI';
+import { enrichCandidateInsights } from '../utils/candidateInsights';
 
 export interface ProviderPreset {
   id: AIProviderId;
@@ -1095,7 +1096,7 @@ ${rawResumeText.slice(0, 7500)}
     const partialSkills = mergedEvidence.filter((s) => s.status === 'partial').map((s) => s.skill);
     const missingSkills = mergedEvidence.filter((s) => s.status === 'missing').map((s) => s.skill);
 
-    return {
+    const merged: Candidate = {
       ...baseline,
       name: parsed.name || baseline.name,
       currentTitle: parsed.currentTitle || baseline.currentTitle,
@@ -1121,8 +1122,14 @@ ${rawResumeText.slice(0, 7500)}
       keyAchievements: cleanStringList(parsed.keyAchievements, 5) || baseline.keyAchievements,
       aiSummary: parsed.aiSummary || baseline.aiSummary,
       interviewFocus: cleanStringList(parsed.interviewFocus, 4) || baseline.interviewFocus,
+      employmentHistory: Array.isArray(parsed.employmentHistory) && parsed.employmentHistory.length ? parsed.employmentHistory : undefined,
+      stabilityAnalysis: parsed.stabilityAnalysis || undefined,
+      missingSkillAnalysis: Array.isArray(parsed.missingSkillAnalysis) && parsed.missingSkillAnalysis.length ? parsed.missingSkillAnalysis : undefined,
+      hiddenInsights: parsed.hiddenInsights || undefined,
+      structuredResume: parsed.structuredResume || undefined,
       meta: res.meta,
     };
+    return enrichCandidateInsights(merged, jdAnalysis);
   } catch (err) {
     if (!config.autoFallbackLocal) throw err;
     return {

@@ -55,10 +55,14 @@ export function ResumeScreenerView({
     return null;
   };
 
-  const processOneResume = async (text: string, fileName?: string) => {
+  const processOneResume = async (
+    text: string,
+    fileName?: string,
+    originalMeta?: { fileType?: 'pdf' | 'docx' | 'txt' | 'pasted'; dataUrl?: string }
+  ) => {
     const jd = ensureJD();
     if (!jd) return null;
-    const cand = await screenResumeAgainstJD({
+    const rawCand = await screenResumeAgainstJD({
       jobId: activeJob.id,
       rawResumeText: text,
       jdAnalysis: jd,
@@ -66,6 +70,11 @@ export function ResumeScreenerView({
       fileName,
       config: aiConfig,
     });
+    const cand: Candidate = {
+      ...rawCand,
+      originalFileType: originalMeta?.fileType || 'pasted',
+      originalFileDataUrl: originalMeta?.dataUrl,
+    };
     addCandidate(cand);
     setRecentResults((prev) => [cand, ...prev].slice(0, 8));
     return cand;
@@ -109,7 +118,20 @@ export function ResumeScreenerView({
           showToast(`"${file.name}" contained very little readable text.`, 'error');
           continue;
         }
-        await processOneResume(parsed.text, parsed.fileName);
+        let dataUrl: string | undefined;
+        // Keep compact PDF preview inline when <= 350 KB so localStorage stays lightweight
+        if (parsed.fileType === 'pdf' && file.size <= 350 * 1024) {
+          dataUrl = await new Promise<string | undefined>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : undefined);
+            reader.onerror = () => resolve(undefined);
+            reader.readAsDataURL(file);
+          });
+        }
+        await processOneResume(parsed.text, parsed.fileName, {
+          fileType: parsed.fileType === 'unknown' ? 'txt' : parsed.fileType,
+          dataUrl,
+        });
         done++;
       } catch (err) {
         showToast(err instanceof Error ? err.message : `Failed to process ${file.name}`, 'error');

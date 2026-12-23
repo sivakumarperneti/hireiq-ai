@@ -144,6 +144,65 @@ export interface SkillEvidence {
   confidence?: number; // 0-100
 }
 
+export interface MissingSkillDetail {
+  skill: string;
+  importance: 'must-have' | 'nice-to-have';
+  status: 'partial' | 'missing';
+  severity: 'Critical' | 'Moderate' | 'Negligible';
+  depthNeeded: 'Expert / Production' | 'Hands-on / Intermediate' | 'Working / Familiar';
+  rampUpTime: string;
+  transferableFrom?: string;
+  impactSummary: string;
+}
+
+export interface EmploymentEntry {
+  company: string;
+  role: string;
+  period: string;
+  durationMonths: number;
+  durationLabel: string;
+  stabilityFlag: 'Strong Tenure' | 'Healthy' | 'Short Stint' | 'Early / Intern';
+  highlights: string[];
+}
+
+export interface StabilityAnalysis {
+  overallScore: number; // 0-100
+  label: 'Very Stable' | 'Balanced' | 'Frequent Transitions' | 'Unverified';
+  averageTenureMonths: number;
+  averageTenureLabel: string;
+  longestTenureLabel: string;
+  companyCount: number;
+  gapsDetected: string[];
+  rationale: string;
+}
+
+export interface HiddenInsights {
+  jdAlignmentHeadline: string;
+  careerTrajectory: string;
+  ownershipLevel: 'Architect / Owner' | 'Independent Contributor' | 'Guided / Support';
+  senioritySignal: string;
+  companyTierSignal: string;
+  workStyleSignals: string[];
+  unspokenStrengths: string[];
+  silentRisks: string[];
+}
+
+export interface StructuredResumeData {
+  fullName: string;
+  headline: string;
+  contactLine: string;
+  summary: string;
+  coreSkills: string[];
+  experience: {
+    role: string;
+    company: string;
+    period: string;
+    bullets: string[];
+  }[];
+  education: string[];
+  certifications: string[];
+}
+
 export type PipelineStage =
   | 'new'
   | 'screened'
@@ -178,6 +237,13 @@ export interface Candidate {
   matchedSkills: string[];
   partialSkills: string[];
   missingSkills: string[];
+  missingSkillAnalysis?: MissingSkillDetail[];
+  employmentHistory?: EmploymentEntry[];
+  stabilityAnalysis?: StabilityAnalysis;
+  hiddenInsights?: HiddenInsights;
+  structuredResume?: StructuredResumeData;
+  originalFileType?: 'pdf' | 'docx' | 'txt' | 'pasted';
+  originalFileDataUrl?: string;
   strengths: string[];
   gapsAndFlags: string[];
   keyAchievements: string[];

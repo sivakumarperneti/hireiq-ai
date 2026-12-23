@@ -11,6 +11,7 @@ import {
   ScoreBreakdownItem,
   SkillEvidence,
 } from '../types/hiring';
+import { enrichCandidateInsights } from './candidateInsights';
 
 // Expanded 95+ cross-industry skill taxonomy & synonym graph (Tech, Cloud, AI, QA, SAP, Finance, Sales, HR, Ops)
 export const SKILL_TAXONOMY: { canonical: string; aliases: string[]; domain: string }[] = [
@@ -1164,7 +1165,7 @@ export function screenResumeLocally(params: {
       ? `Current ${currentCTC} vs target band ${jdAnalysis.ctcRange}`
       : `Verify expected CTC against ${jdAnalysis.ctcRange}`;
 
-  return {
+  const rawCandidate: Candidate = {
     id: `cand_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
     jobId,
     name: header.name,
@@ -1210,6 +1211,8 @@ export function screenResumeLocally(params: {
     screenedAt: new Date().toISOString(),
     meta: LOCAL_META(Date.now() - startedAt, 'Explainable local rubric v3'),
   };
+
+  return enrichCandidateInsights(rawCandidate, jdAnalysis);
 }
 
 export function answerAgentLocally(prompt: string, job: JobRequisition): string {
