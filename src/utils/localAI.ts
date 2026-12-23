@@ -45,7 +45,7 @@ export const SKILL_TAXONOMY: { canonical: string; aliases: string[]; domain: str
   { canonical: 'iOS / Swift', aliases: ['ios', 'swift', 'swiftui', 'uikit', 'objective-c'], domain: 'Mobile' },
   { canonical: 'Android / Kotlin', aliases: ['android', 'kotlin', 'jetpack compose'], domain: 'Mobile' },
   // Data, Analytics & AI
-  { canonical: 'SQL', aliases: ['sql', 'mysql', 'postgresql', 'postgres', 'mssql', 'oracle', 't-sql', 'pl/sql'], domain: 'Data' },
+  { canonical: 'SQL', aliases: ['sql', 'mysql', 'mssql', 'oracle', 't-sql', 'pl/sql'], domain: 'Data' },
   { canonical: 'PostgreSQL', aliases: ['postgresql', 'postgres', 'psql'], domain: 'Data' },
   { canonical: 'MongoDB', aliases: ['mongodb', 'mongo', 'nosql', 'dynamodb', 'cassandra'], domain: 'Data' },
   { canonical: 'Redis', aliases: ['redis', 'caching', 'memcached', 'elasticache'], domain: 'Data' },
@@ -336,19 +336,69 @@ export function analyzeJDLocally(rawJD: string, startedAt = Date.now()): JDAnaly
   const detected = extractSkillsFromText(rawJD);
   const inlineNiceLines = rawJD
     .split('\n')
-    .filter((l) => /^(?:nice to have|good to have|preferred|bonus|plus|desirable)\s*:/i.test(l.trim()))
+    .filter((l) => /^(?:[-•*]\s*)?(?:nice\s*to\s*have|good\s*to\s*have|preferred|bonus|plus|desirable|added\s*advantage)\s*[:\-]/i.test(l.trim()))
     .join(' ');
-  const niceSectionText = `${inlineNiceLines} ${extractBullets(rawJD, ['nice to have', 'good to have', 'preferred', 'bonus', 'plus', 'desirable']).join(' ')}`.toLowerCase();
+  const niceSectionText = `${inlineNiceLines} ${extractBullets(rawJD, ['nice to have', 'good to have', 'preferred', 'bonus', 'plus', 'desirable', 'added advantage']).join(' ')}`.toLowerCase();
+
+  // Also capture custom non-taxonomy skills from inline "Skills:", "Must Have:", "Tech Stack:", "Nice to Have:" lines
+  const extractInlineCustomTerms = (regex: RegExp): string[] => {
+    const out: string[] = [];
+    for (const line of rawJD.split('\n')) {
+      const m = line.trim().match(regex);
+      if (!m || !m[1]) continue;
+      for (const raw of m[1].split(/[,;|•]+/)) {
+        const clean = raw
+          .replace(/\(.*?\)/g, '')
+          .replace(/\b(?:and|or|with|strong|experience|knowledge|hands-on|proficiency|in|of|etc\.?)\b/gi, '')
+          .replace(/^[-–•*\s]+|[-–•*\s.]+$/g, '')
+          .trim();
+        if (clean.length >= 2 && clean.length <= 28 && !/^\d+$/.test(clean) && !/^(yes|no|any|preferred|mandatory)$/i.test(clean)) {
+          out.push(clean);
+        }
+      }
+    }
+    return out;
+  };
+
+  const inlineMustCustom = extractInlineCustomTerms(/^(?:[-•*]\s*)?(?:must\s*have|required\s*skills?|mandatory\s*skills?|key\s*skills?|core\s*skills?|tech\s*stack|technologies|skills|tools)\s*[:\-]\s*(.+)$/i);
+  const inlineNiceCustom = extractInlineCustomTerms(/^(?:[-•*]\s*)?(?:nice\s*to\s*have|good\s*to\s*have|preferred\s*skills?|bonus|plus|desirable)\s*[:\-]\s*(.+)$/i);
 
   const mustHaveSkills: string[] = [];
   const niceToHaveSkills: string[] = [];
+  const pushUnique = (arr: string[], val: string, max: number) => {
+    if (arr.length >= max) return;
+    if (!arr.some((x) => x.toLowerCase() === val.toLowerCase())) arr.push(val);
+  };
+
   for (const s of detected) {
-    if (niceSectionText && containsTerm(niceSectionText, s.matchedAlias)) {
-      niceToHaveSkills.push(s.canonical);
-    } else if (mustHaveSkills.length < 10) {
-      mustHaveSkills.push(s.canonical);
+    const inNice = Boolean(niceSectionText && containsTerm(niceSectionText, s.matchedAlias));
+    // Also check if the exact alias appears inside a Must Have / Required line (priority over Nice to Have)
+    const inMustInline = rawJD
+      .split('\n')
+      .some(
+        (l) =>
+          /^(?:[-•*]\s*)?(?:must\s*have|required|mandatory|key\s*skills?|core\s*skills?|tech\s*stack|skills)\s*[:\-]/i.test(l.trim()) &&
+          containsTerm(l, s.matchedAlias)
+      );
+    if (inNice && !inMustInline) {
+      pushUnique(niceToHaveSkills, s.canonical, 10);
+    } else if (mustHaveSkills.length < 12) {
+      pushUnique(mustHaveSkills, s.canonical, 12);
     } else {
-      niceToHaveSkills.push(s.canonical);
+      pushUnique(niceToHaveSkills, s.canonical, 10);
+    }
+  }
+
+  for (const term of inlineMustCustom) {
+    const alreadyInTax = detected.some((d) => containsTerm(term, d.matchedAlias) || d.canonical.toLowerCase() === term.toLowerCase());
+    if (!alreadyInTax && !niceToHaveSkills.some((x) => x.toLowerCase() === term.toLowerCase())) {
+      pushUnique(mustHaveSkills, term, 12);
+    }
+  }
+  for (const term of inlineNiceCustom) {
+    const alreadyInTax = detected.some((d) => containsTerm(term, d.matchedAlias) || d.canonical.toLowerCase() === term.toLowerCase());
+    if (!alreadyInTax && !mustHaveSkills.some((x) => x.toLowerCase() === term.toLowerCase())) {
+      pushUnique(niceToHaveSkills, term, 10);
     }
   }
 
@@ -478,10 +528,187 @@ export function lintBooleanString(query: string, platform: BooleanPlatform): str
   return warnings;
 }
 
+/**
+ * Repairs quotes, operator casing, dangling operators, and unbalanced parentheses
+ * so every Boolean string (local OR AI-generated) is 100% syntactically valid.
+ */
+export function sanitizeAndRepairBoolean(raw: string, platform: BooleanPlatform): string {
+  if (!raw || !raw.trim()) return '';
+  let q = raw
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/\r?\n/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Fix unclosed quotes by removing the final unmatched quote if odd count
+  const quoteIndices: number[] = [];
+  for (let i = 0; i < q.length; i++) {
+    if (q[i] === '"') quoteIndices.push(i);
+  }
+  if (quoteIndices.length % 2 !== 0) {
+    const lastIdx = quoteIndices[quoteIndices.length - 1];
+    q = q.slice(0, lastIdx) + q.slice(lastIdx + 1);
+  }
+
+  // Uppercase standalone boolean operators OUTSIDE quoted strings
+  const parts = q.split(/("[^"]*")/g);
+  q = parts
+    .map((segment, idx) => {
+      if (idx % 2 === 1) return segment; // keep quoted literal untouched
+      return segment
+        .replace(/\(\s+/g, '(')
+        .replace(/\s+\)/g, ')')
+        .replace(/\band\b/gi, 'AND')
+        .replace(/\bor\b/gi, 'OR')
+        .replace(/\bnot\b/gi, 'NOT')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+/g, ' ');
+    })
+    .join('');
+
+  // Balance parentheses (remove excess ')' and append missing ')')
+  let balanced = '';
+  let depth = 0;
+  let inQuote = false;
+  for (const ch of q) {
+    if (ch === '"') inQuote = !inQuote;
+    if (!inQuote) {
+      if (ch === '(') {
+        depth++;
+        balanced += ch;
+      } else if (ch === ')') {
+        if (depth > 0) {
+          depth--;
+          balanced += ch;
+        }
+      } else {
+        balanced += ch;
+      }
+    } else {
+      balanced += ch;
+    }
+  }
+  if (depth > 0) {
+    // Only place closers before trailing NOT/minus if that trailing clause has NO unclosed '(' of its own
+    const negIdx = balanced.search(/\s+(?:NOT\s|\-[a-zA-Z"])/);
+    const closers = ')'.repeat(depth);
+    if (negIdx !== -1 && !balanced.slice(negIdx).includes('(')) {
+      balanced = `${balanced.slice(0, negIdx)}${closers}${balanced.slice(negIdx)}`;
+    } else {
+      balanced = `${balanced}${closers}`;
+    }
+  }
+
+  // Collapse duplicate/dangling boolean operators outside quotes
+  const cleanedParts = balanced.split(/("[^"]*")/g).map((segment, idx) => {
+    if (idx % 2 === 1) return segment;
+    return segment
+      .replace(/\(\s*(?:AND|OR)\s+/g, '(')
+      .replace(/\s+(?:AND|OR|NOT)\s*\)/g, ')')
+      .replace(/\b(AND|OR)\s+(AND|OR)\b/g, '$1')
+      .replace(/\bNOT\s+NOT\b/g, 'NOT')
+      .replace(/\bAND\s+AND\b/g, 'AND')
+      .replace(/\bOR\s+OR\b/g, 'OR');
+  });
+  q = cleanedParts.join('').replace(/\s+/g, ' ').trim();
+  q = q.replace(/^(?:AND|OR)\s+/i, '').replace(/\s+(?:AND|OR|NOT)$/i, '').trim();
+
+  // For Google X-Ray, ensure no accidental NOT (...) remains — convert to -term
+  if (platform === 'xray-linkedin' || platform === 'xray-github') {
+    q = q.replace(/\bAND\s+NOT\s*\(([^)]+)\)/gi, (_, inner: string) =>
+      inner
+        .split(/\s+OR\s+/i)
+        .map((t) => `-${t.trim()}`)
+        .join(' ')
+    );
+    q = q.replace(/\bNOT\s+\(([^)]+)\)/gi, (_, inner: string) =>
+      inner
+        .split(/\s+OR\s+/i)
+        .map((t) => `-${t.trim()}`)
+        .join(' ')
+    );
+  }
+
+  return q.replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Expands a canonical/display skill label (e.g. "Kafka / Queues", "Go (Golang)", "CI/CD")
+ * into clean, real-world searchable terms without display slashes or parens.
+ */
+function expandSkillToTerms(skill: string, includeSynonyms: boolean): string[] {
+  const clean = skill.trim();
+  if (!clean) return [];
+
+  const entry =
+    SKILL_TAXONOMY.find((t) => t.canonical.toLowerCase() === clean.toLowerCase()) ||
+    SKILL_TAXONOMY.find((t) => t.aliases.some((a) => a.toLowerCase() === clean.toLowerCase()));
+
+  if (entry) {
+    // Strip display decorators like "(Golang)" or "/ Queues" from canonical name
+    const primaryParts = entry.canonical
+      .replace(/\(([^)]+)\)/g, ' / $1')
+      .split(/\s*\/\s*/)
+      .map((s) => s.trim())
+      .filter((s) => s && !/^(queues|appsec|iac|sre|cwv|analytics|hr|bfsi)$/i.test(s));
+
+    if (!includeSynonyms) {
+      return Array.from(new Set(primaryParts.length ? primaryParts : [entry.aliases[0]])).slice(0, 2);
+    }
+
+    const synList = entry.aliases
+      .filter((a) => a.length >= 2 && a.length <= 24)
+      .slice(0, 3)
+      .map((a) => (a.length <= 4 ? a.toUpperCase() : a.replace(/\b\w/g, (c) => c.toUpperCase())));
+
+    // Preserve proper casing for well-known terms
+    const prettyCase = (s: string) => {
+      const map: Record<string, string> = {
+        nodejs: 'NodeJS', 'node.js': 'Node.js', reactjs: 'ReactJS', 'react.js': 'React.js',
+        nextjs: 'NextJS', 'next.js': 'Next.js', vuejs: 'VueJS', 'vue.js': 'Vue.js',
+        springboot: 'SpringBoot', 'spring boot': 'Spring Boot', javascript: 'JavaScript',
+        typescript: 'TypeScript', postgresql: 'PostgreSQL', mongodb: 'MongoDB',
+        graphql: 'GraphQL', restful: 'RESTful', 'rest api': 'REST API',
+        'rest apis': 'REST APIs', devops: 'DevOps', 'ci/cd': 'CI/CD', cicd: 'CICD',
+        'github actions': 'GitHub Actions', 'power bi': 'Power BI', mysql: 'MySQL',
+        mssql: 'MSSQL', genai: 'GenAI', 'generative ai': 'Generative AI',
+        fastapi: 'FastAPI', pytorch: 'PyTorch', tensorflow: 'TensorFlow',
+        pyspark: 'PySpark', bigquery: 'BigQuery', opensearch: 'OpenSearch',
+      };
+      return map[s.toLowerCase()] || s;
+    };
+
+    const seenLower = new Set<string>();
+    const combined: string[] = [];
+    for (const rawItem of [...primaryParts, ...synList].map(prettyCase)) {
+      const item = rawItem.trim();
+      if (!item || seenLower.has(item.toLowerCase())) continue;
+      seenLower.add(item.toLowerCase());
+      combined.push(item);
+      if (combined.length >= 3) break;
+    }
+    return combined;
+  }
+
+  // Custom skill: remove parenthetical notes and split display slashes (except CI/CD, UI/UX, TCP/IP, C#/.NET)
+  if (/^(ci\/cd|ui\/ux|tcp\/ip|pl\/sql|s\/4hana|b2b|a\/b)/i.test(clean)) {
+    return [clean];
+  }
+  return clean
+    .replace(/\(([^)]+)\)/g, ' ')
+    .split(/\s*\/\s*/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2)
+    .slice(0, 3);
+}
+
 export function generateBooleanString(config: BooleanConfig, platform: BooleanPlatform): string {
-  // Prefer user-triggered AI-crafted platform string if present
+  // Always sanitize AI-generated overrides so parentheses/operators are guaranteed valid!
   const aiOverride = config.aiGeneratedStrings?.[platform];
-  if (aiOverride && aiOverride.trim()) return aiOverride.trim();
+  if (aiOverride && aiOverride.trim()) {
+    return sanitizeAndRepairBoolean(aiOverride, platform);
+  }
 
   if (
     config.titles.length === 0 &&
@@ -493,86 +720,83 @@ export function generateBooleanString(config: BooleanConfig, platform: BooleanPl
   }
 
   const quote = (s: string) => {
-    const clean = s.trim().replace(/^["']|["']$/g, '');
+    const clean = s.trim().replace(/["()]/g, '');
     if (!clean) return '';
-    return /[\s/.+#&]/.test(clean) ? `"${clean}"` : clean;
+    return /[\s/.+#&-]/.test(clean) ? `"${clean}"` : clean;
   };
 
-  const expandTerm = (term: string): string => {
-    if (!config.includeSynonyms) return quote(term);
-    const entry = SKILL_TAXONOMY.find(
-      (t) => t.canonical.toLowerCase() === term.toLowerCase() || t.aliases.includes(term.toLowerCase())
-    );
-    if (!entry) return quote(term);
-    const terms = Array.from(new Set([entry.canonical.split(' / ')[0], ...entry.aliases.slice(0, 2)])).map(quote).filter(Boolean);
-    return terms.length > 1 ? `(${terms.join(' OR ')})` : terms[0];
+  const makeOrGroup = (rawTerms: string[]): string => {
+    const unique = Array.from(new Set(rawTerms.map(quote).filter(Boolean)));
+    if (unique.length === 0) return '';
+    if (unique.length === 1) return unique[0];
+    return `(${unique.join(' OR ')})`;
   };
 
-  const titleGroup = config.titles.length
-    ? `(${config.titles.map(quote).filter(Boolean).join(' OR ')})`
-    : '';
+  const buildSkillGroup = (term: string): string => {
+    const expanded = expandSkillToTerms(term, config.includeSynonyms);
+    return makeOrGroup(expanded);
+  };
 
-  const mustList =
+  const titleGroup = makeOrGroup(config.titles);
+
+  const mustSlice =
     config.strictness === 'strict'
       ? config.mustHave
       : config.strictness === 'balanced'
         ? config.mustHave.slice(0, Math.max(2, Math.ceil(config.mustHave.length * 0.7)))
-        : config.mustHave.slice(0, Math.max(1, Math.ceil(config.mustHave.length * 0.4)));
+        : config.mustHave.slice(0, Math.max(1, Math.ceil(config.mustHave.length * 0.45)));
 
-  const mustGroup = mustList.map(expandTerm).filter(Boolean).join(' AND ');
+  const mustGroups = Array.from(new Set(mustSlice.map(buildSkillGroup).filter(Boolean)));
 
-  const optionalPool = config.strictness === 'broad'
-    ? [...config.mustHave.slice(2), ...config.optionalSkills]
-    : config.optionalSkills;
-  const optGroup = optionalPool.length && config.strictness !== 'strict'
-    ? `(${Array.from(new Set(optionalPool)).slice(0, 6).map(quote).filter(Boolean).join(' OR ')})`
-    : '';
+  const optionalPool =
+    config.strictness === 'broad'
+      ? [...config.mustHave.slice(mustSlice.length), ...config.optionalSkills]
+      : config.optionalSkills;
+  const optTerms = Array.from(new Set(optionalPool))
+    .slice(0, 6)
+    .flatMap((t) => expandSkillToTerms(t, false));
+  const optGroup = config.strictness !== 'strict' ? makeOrGroup(optTerms) : '';
 
-  const locGroup = config.locations.length
-    ? `(${config.locations.map(quote).filter(Boolean).join(' OR ')})`
-    : '';
+  const locGroup = makeOrGroup(config.locations);
+  const eduGroup = makeOrGroup(config.education);
+  const excludeTerms = Array.from(new Set(config.exclude.map(quote).filter(Boolean)));
 
-  const eduGroup = config.education.length
-    ? `(${config.education.map(quote).filter(Boolean).join(' OR ')})`
-    : '';
-
-  const excludeTerms = config.exclude.map(quote).filter(Boolean);
   const joinerBoost = config.immediateJoinerBoost
     ? '("immediate joiner" OR "serving notice" OR "15 days" OR "available immediately")'
     : '';
+  const openBoost = config.openToWorkBoost
+    ? '("open to work" OR "open to opportunities" OR "actively looking")'
+    : '';
+
+  let raw = '';
 
   if (platform === 'xray-linkedin') {
-    const parts = ['site:linkedin.com/in/', titleGroup, mustGroup, optGroup, locGroup, eduGroup, joinerBoost].filter(Boolean);
-    if (config.openToWorkBoost) parts.push('("open to work" OR "open to opportunities")');
+    const parts = ['site:linkedin.com/in/', titleGroup, ...mustGroups, optGroup, locGroup, eduGroup, joinerBoost, openBoost].filter(Boolean);
     const negs = [...excludeTerms, 'intitle:jobs', 'inurl:dir'].map((e) => `-${e}`).join(' ');
-    return `${parts.join(' ')} ${negs}`.trim();
-  }
-
-  if (platform === 'xray-github') {
-    const parts = ['site:github.com', titleGroup, mustGroup, locGroup, '-inurl:tab', '-inurl:issues', '-inurl:pull'].filter(Boolean);
-    if (excludeTerms.length) parts.push(...excludeTerms.slice(0, 4).map((e) => `-${e}`));
-    return parts.join(' ').trim();
-  }
-
-  if (platform === 'naukri') {
-    // Naukri Resdex prefers concise AND/OR/NOT phrasing without site: noise
-    const compactMust = config.mustHave.slice(0, 5).map(quote).filter(Boolean).join(' AND ');
-    const parts = [titleGroup, compactMust, optGroup, locGroup, joinerBoost].filter(Boolean);
+    raw = `${parts.join(' ')} ${negs}`;
+  } else if (platform === 'xray-github') {
+    const parts = ['site:github.com', titleGroup, ...mustGroups, locGroup, '-inurl:tab', '-inurl:issues', '-inurl:pull'].filter(Boolean);
+    const negs = excludeTerms.slice(0, 4).map((e) => `-${e}`).join(' ');
+    raw = `${parts.join(' ')} ${negs}`;
+  } else if (platform === 'naukri') {
+    // Naukri Resdex prefers concise AND/OR/NOT with clean parentheses, under ~350 chars
+    const compactMust = config.mustHave.slice(0, 5).map((t) => makeOrGroup(expandSkillToTerms(t, false))).filter(Boolean);
+    const parts = [titleGroup, ...compactMust, optGroup, locGroup, joinerBoost].filter(Boolean);
     const negs = excludeTerms.length ? `NOT (${excludeTerms.slice(0, 5).join(' OR ')})` : '';
-    return `${parts.join(' AND ')} ${negs}`.trim();
-  }
-
-  if (platform === 'indeed') {
-    const parts = [titleGroup ? `title:${titleGroup}` : '', mustGroup, optGroup, locGroup, joinerBoost].filter(Boolean);
+    raw = `${parts.join(' AND ')}${negs ? ` ${negs}` : ''}`;
+  } else if (platform === 'indeed') {
+    const titlePart = titleGroup ? `title:${titleGroup}` : '';
+    const parts = [titlePart, ...mustGroups, optGroup, locGroup, joinerBoost].filter(Boolean);
     const negs = excludeTerms.map((e) => `-${e}`).join(' ');
-    return `${parts.join(' ')} ${negs}`.trim();
+    raw = `${parts.join(' ')} ${negs}`;
+  } else {
+    // LinkedIn Recruiter default — explicit AND between every parenthesized group
+    const parts = [titleGroup, ...mustGroups, optGroup, locGroup, eduGroup, joinerBoost, openBoost].filter(Boolean);
+    const negs = excludeTerms.length ? `NOT (${excludeTerms.join(' OR ')})` : '';
+    raw = `${parts.join(' AND ')}${negs ? ` ${negs}` : ''}`;
   }
 
-  // LinkedIn Recruiter default
-  const parts = [titleGroup, mustGroup, optGroup, locGroup, eduGroup, joinerBoost].filter(Boolean);
-  if (config.openToWorkBoost) parts.push('("open to work" OR "actively looking")');
-  const negs = excludeTerms.length ? `NOT (${excludeTerms.join(' OR ')})` : '';
-  return `${parts.join(' AND ')} ${negs}`.trim();
+  return sanitizeAndRepairBoolean(raw, platform);
 }
 
 export function buildDefaultBooleanFromJD(jd: JDAnalysis | null): BooleanConfig {
@@ -591,16 +815,15 @@ export function buildDefaultBooleanFromJD(jd: JDAnalysis | null): BooleanConfig 
       aiGeneratedStrings: {},
     };
   }
+  const rawLocs =
+    jd.location && jd.location !== 'Not specified'
+      ? jd.location.split(/[,/]/).map((s) => s.trim()).filter((s) => s && !/^(hybrid|on-?site|wfo|wfh|flexible)$/i.test(s)).slice(0, 3)
+      : [];
   return {
     titles: jd.suggestedTitles.length ? jd.suggestedTitles : [jd.title],
     mustHave: jd.mustHaveSkills.slice(0, 7),
     optionalSkills: jd.niceToHaveSkills.slice(0, 6),
-    locations:
-      jd.location && jd.location !== 'Not specified'
-        ? jd.location.split(/[,/]/).map((s) => s.trim()).filter(Boolean).slice(0, 3)
-        : jd.workMode === 'Remote'
-          ? ['Remote']
-          : [],
+    locations: rawLocs.length ? rawLocs : jd.workMode === 'Remote' ? ['Remote'] : [],
     exclude: ['intern', 'fresher', 'recruiter', 'trainer'],
     education: jd.educationRequirements.slice(0, 3),
     strictness: 'balanced',

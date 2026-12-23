@@ -8,22 +8,26 @@
     scroll-behavior: smooth;
   }
 
+  /* Vibrant Aurora Pearl Light Mode */
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
-    background-color: #f4f6fb;
+    background-color: #f6f5ff;
     background-image:
-      radial-gradient(at 0% 0%, rgba(79, 70, 229, 0.055) 0px, transparent 52%),
-      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.05) 0px, transparent 48%),
-      radial-gradient(at 80% 100%, rgba(16, 185, 129, 0.04) 0px, transparent 50%);
+      radial-gradient(ellipse 65% 55% at 0% 0%, rgba(124, 58, 237, 0.13) 0px, transparent 58%),
+      radial-gradient(ellipse 55% 50% at 100% 0%, rgba(6, 182, 212, 0.14) 0px, transparent 55%),
+      radial-gradient(ellipse 55% 45% at 95% 100%, rgba(236, 72, 153, 0.09) 0px, transparent 55%),
+      radial-gradient(ellipse 50% 45% at 10% 100%, rgba(16, 185, 129, 0.09) 0px, transparent 55%);
     background-attachment: fixed;
   }
 
+  /* Rich Cosmic Aurora Dark Mode */
   .dark body {
-    background-color: #070b14;
+    background-color: #060814;
     background-image:
-      radial-gradient(at 0% 0%, rgba(99, 102, 241, 0.12) 0px, transparent 50%),
-      radial-gradient(at 100% 0%, rgba(14, 165, 233, 0.08) 0px, transparent 46%),
-      radial-gradient(at 85% 100%, rgba(16, 185, 129, 0.06) 0px, transparent 48%);
+      radial-gradient(ellipse 60% 50% at 5% 0%, rgba(124, 58, 237, 0.24) 0px, transparent 58%),
+      radial-gradient(ellipse 50% 45% at 95% 5%, rgba(6, 182, 212, 0.18) 0px, transparent 55%),
+      radial-gradient(ellipse 55% 45% at 88% 95%, rgba(236, 72, 153, 0.14) 0px, transparent 58%),
+      radial-gradient(ellipse 50% 45% at 12% 95%, rgba(16, 185, 129, 0.13) 0px, transparent 58%);
   }
 
   h1, h2, h3, .font-display {
@@ -37,61 +41,61 @@
 }
 
 @layer components {
-  /* Apple HIG + Microsoft Fluent 2 layered glass surface */
+  /* Luminous frosted glass card */
   .card {
-    @apply relative overflow-hidden rounded-2xl border border-slate-200/70 bg-white/85 backdrop-blur-xl transition-all duration-200 dark:border-white/[0.08] dark:bg-[#0f172a]/75;
+    @apply relative overflow-hidden rounded-2xl border border-violet-200/60 bg-white/85 backdrop-blur-xl transition-all duration-200 dark:border-white/[0.09] dark:bg-[#0e1428]/80;
     box-shadow:
-      0 1px 2px rgba(15, 23, 42, 0.04),
-      0 4px 24px -4px rgba(15, 23, 42, 0.045),
-      inset 0 1px 0 rgba(255, 255, 255, 0.7);
+      0 1px 2px rgba(79, 70, 229, 0.05),
+      0 6px 26px -6px rgba(79, 70, 229, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.85);
   }
 
   .dark .card {
     box-shadow:
-      0 1px 2px rgba(0, 0, 0, 0.35),
-      0 8px 32px -6px rgba(0, 0, 0, 0.45),
-      inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      0 1px 2px rgba(0, 0, 0, 0.4),
+      0 10px 36px -8px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.07);
   }
 
   .card-hover {
-    @apply card hover:-translate-y-0.5 hover:border-indigo-300/70 dark:hover:border-indigo-400/30;
+    @apply card hover:-translate-y-0.5 hover:border-violet-400/70 dark:hover:border-violet-400/40;
     transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease, box-shadow 0.22s ease;
   }
 
   .card-hover:hover {
     box-shadow:
-      0 8px 30px -6px rgba(79, 70, 229, 0.12),
-      0 2px 6px rgba(15, 23, 42, 0.04),
-      inset 0 1px 0 rgba(255, 255, 255, 0.85);
+      0 10px 34px -8px rgba(124, 58, 237, 0.18),
+      0 2px 8px rgba(6, 182, 212, 0.09),
+      inset 0 1px 0 rgba(255, 255, 255, 0.9);
   }
 
   .dark .card-hover:hover {
     box-shadow:
-      0 10px 36px -8px rgba(99, 102, 241, 0.24),
-      0 2px 8px rgba(0, 0, 0, 0.5),
-      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      0 12px 40px -8px rgba(124, 58, 237, 0.3),
+      0 2px 10px rgba(6, 182, 212, 0.15),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
 
-  /* Refined big-brand buttons */
+  /* Signature aurora gradient button */
   .btn-primary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:from-indigo-500 hover:to-indigo-700 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 via-violet-600 to-fuchsia-600 px-4 py-2.5 text-sm font-semibold text-white transition-all duration-150 hover:from-indigo-500 hover:via-violet-500 hover:to-pink-500 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50;
     box-shadow:
-      0 1px 2px rgba(79, 70, 229, 0.35),
-      0 4px 14px -2px rgba(79, 70, 229, 0.32),
-      inset 0 1px 0 rgba(255, 255, 255, 0.24);
+      0 2px 6px rgba(124, 58, 237, 0.32),
+      0 6px 18px -4px rgba(236, 72, 153, 0.28),
+      inset 0 1px 0 rgba(255, 255, 255, 0.28);
   }
 
   .btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200/90 bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition-all duration-150 hover:border-slate-300 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.1] dark:bg-white/[0.05] dark:text-slate-200 dark:hover:border-white/[0.18] dark:hover:bg-white/[0.09];
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border border-violet-200/80 bg-white/90 px-4 py-2.5 text-sm font-medium text-slate-700 backdrop-blur-md transition-all duration-150 hover:border-violet-300 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/[0.12] dark:bg-white/[0.06] dark:text-slate-200 dark:hover:border-violet-400/40 dark:hover:bg-white/[0.1];
+    box-shadow: 0 1px 3px rgba(79, 70, 229, 0.06);
   }
 
   .btn-ghost {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.07] dark:hover:text-white;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-violet-500/[0.07] hover:text-violet-900 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white;
   }
 
   .input-field {
-    @apply w-full rounded-xl border border-slate-200/90 bg-white/90 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-indigo-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-indigo-500/15 dark:border-white/[0.1] dark:bg-slate-950/60 dark:text-slate-100 dark:focus:border-indigo-400 dark:focus:bg-slate-950/80;
+    @apply w-full rounded-xl border border-violet-200/80 bg-white/95 px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 transition-all focus:border-violet-500 focus:bg-white focus:outline-none focus:ring-4 focus:ring-violet-500/15 dark:border-white/[0.12] dark:bg-slate-950/65 dark:text-slate-100 dark:focus:border-cyan-400 dark:focus:bg-slate-950/85 dark:focus:ring-cyan-400/15;
   }
 
   .chip {
@@ -103,21 +107,21 @@
   }
 
   .glass-surface {
-    @apply border border-slate-200/60 bg-white/75 backdrop-blur-2xl dark:border-white/[0.07] dark:bg-[#0b1220]/75;
+    @apply border border-violet-200/60 bg-white/80 backdrop-blur-2xl dark:border-white/[0.08] dark:bg-[#090e1f]/80;
   }
 }
 
-/* Subtle luxury dot-grid overlay for workspace atmosphere */
+/* Vibrant dot-grid overlay */
 .bg-ai-grid {
-  background-image: radial-gradient(rgba(79, 70, 229, 0.09) 1px, transparent 1px);
-  background-size: 28px 28px;
+  background-image: radial-gradient(rgba(124, 58, 237, 0.11) 1px, transparent 1px);
+  background-size: 26px 26px;
 }
 
 .dark .bg-ai-grid {
-  background-image: radial-gradient(rgba(129, 140, 248, 0.085) 1px, transparent 1px);
+  background-image: radial-gradient(rgba(34, 211, 238, 0.09) 1px, transparent 1px);
 }
 
-/* Custom minimal scrollbars */
+/* Colorful minimal scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -126,21 +130,13 @@
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: rgba(100, 116, 139, 0.22);
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.28), rgba(6, 182, 212, 0.28));
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(100, 116, 139, 0.42);
+  background: linear-gradient(180deg, rgba(124, 58, 237, 0.5), rgba(236, 72, 153, 0.5));
 }
 
-.dark ::-webkit-scrollbar-thumb {
-  background: rgba(148, 163, 184, 0.18);
-}
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: rgba(148, 163, 184, 0.32);
-}
-
-/* Subtle floating animation for ambient hiring/AI art */
 @keyframes ambientFloat {
   0%, 100% { transform: translateY(0px) rotate(0deg); }
   50% { transform: translateY(-6px) rotate(1.5deg); }
@@ -151,12 +147,12 @@
 }
 
 @keyframes subtlePulse {
-  0%, 100% { opacity: 0.7; transform: scale(1); }
-  50% { opacity: 1; transform: scale(1.06); }
+  0%, 100% { opacity: 0.78; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.07); }
 }
 
 .animate-subtle-pulse {
-  animation: subtlePulse 3.5s ease-in-out infinite;
+  animation: subtlePulse 3.2s ease-in-out infinite;
 }
 
 /* Prose styling inside AI chat messages */
@@ -178,10 +174,10 @@
 .ai-prose code {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.84em;
-  background: rgba(79, 70, 229, 0.08);
+  background: rgba(124, 58, 237, 0.1);
   padding: 0.12rem 0.4rem;
   border-radius: 0.4rem;
 }
 .dark .ai-prose code {
-  background: rgba(129, 140, 248, 0.18);
+  background: rgba(34, 211, 238, 0.15);
 }

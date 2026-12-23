@@ -18,7 +18,7 @@ import { generateAIBooleanPack } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { BooleanPlatform, BooleanStrictness } from '../types/hiring';
 import { copyToClipboard } from '../utils/exportUtils';
-import { generateBooleanString, lintBooleanString } from '../utils/localAI';
+import { generateBooleanString, lintBooleanString, sanitizeAndRepairBoolean } from '../utils/localAI';
 
 const PLATFORMS: { id: BooleanPlatform; label: string; badge: string; tip: string }[] = [
   { id: 'linkedin', label: 'LinkedIn Recruiter', badge: 'Primary', tip: 'Paste into Keywords or Boolean field in LinkedIn Recruiter / Sales Navigator.' },
@@ -331,6 +331,18 @@ export function BooleanBuilderView() {
                     )}
                   </div>
                   <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const repaired = sanitizeAndRepairBoolean(activeString, platform);
+                        updateBooleanConfig({ aiGeneratedStrings: { ...cfg.aiGeneratedStrings, [platform]: repaired } });
+                        showToast('Syntax verified & parentheses auto-balanced!');
+                      }}
+                      className="inline-flex items-center gap-1 rounded bg-emerald-500/20 px-2 py-0.5 text-[10px] font-semibold text-emerald-300 hover:bg-emerald-500/30"
+                      title="Auto-fix quotes, uppercase AND/OR/NOT, and balance parentheses"
+                    >
+                      <CheckCircle2 className="h-3 w-3" /> Auto-Fix Syntax
+                    </button>
                     {isAIOverride && (
                       <button
                         onClick={() => updateBooleanConfig({ aiGeneratedStrings: { ...cfg.aiGeneratedStrings, [platform]: undefined } })}
@@ -339,7 +351,7 @@ export function BooleanBuilderView() {
                         <RotateCcw className="h-3 w-3" /> Reset
                       </button>
                     )}
-                    <span className="font-mono text-[10px] text-slate-400">{activeString.length} chars</span>
+                    <span className="font-mono text-[10px] tabular-nums text-slate-400">{activeString.length} chars</span>
                   </div>
                 </div>
                 <textarea

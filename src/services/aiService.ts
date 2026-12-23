@@ -16,6 +16,7 @@ import {
   estimateCTCBySeniority,
   generateBooleanString,
   getVerdictFromScore,
+  sanitizeAndRepairBoolean,
   screenResumeLocally,
 } from '../utils/localAI';
 
@@ -629,19 +630,26 @@ Syntax rules:
       }>(res.text);
 
       if (parsed && parsed.strings) {
+        const cleanBool = (platform: BooleanPlatform) => {
+          const candidate = parsed.strings?.[platform];
+          if (typeof candidate === 'string' && candidate.trim().length > 10) {
+            return sanitizeAndRepairBoolean(candidate, platform);
+          }
+          return generateBooleanString({ ...config, aiGeneratedStrings: {} }, platform);
+        };
         return {
           titles: mergeUnique(config.titles, parsed.titles || [], 8),
           mustHave: mergeUnique(config.mustHave, parsed.mustHave || [], 10),
           optionalSkills: mergeUnique(config.optionalSkills, parsed.optionalSkills || [], 10),
           exclude: mergeUnique(config.exclude, parsed.exclude || [], 8),
           aiGeneratedStrings: {
-            linkedin: parsed.strings.linkedin || generateBooleanString(config, 'linkedin'),
-            naukri: parsed.strings.naukri || generateBooleanString(config, 'naukri'),
-            'xray-linkedin': parsed.strings['xray-linkedin'] || generateBooleanString(config, 'xray-linkedin'),
-            'xray-github': parsed.strings['xray-github'] || generateBooleanString(config, 'xray-github'),
-            indeed: parsed.strings.indeed || generateBooleanString(config, 'indeed'),
+            linkedin: cleanBool('linkedin'),
+            naukri: cleanBool('naukri'),
+            'xray-linkedin': cleanBool('xray-linkedin'),
+            'xray-github': cleanBool('xray-github'),
+            indeed: cleanBool('indeed'),
           },
-          aiNotes: parsed.notes || 'AI crafted platform-native Boolean queries with synonym expansion.',
+          aiNotes: parsed.notes || 'AI crafted & syntax-verified platform-native Boolean queries with balanced parentheses.',
           meta: res.meta,
         };
       }

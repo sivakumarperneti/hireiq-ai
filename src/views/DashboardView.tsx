@@ -91,16 +91,16 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
 
   return (
     <div className="space-y-6">
-      {/* Hero banner — Apple/Microsoft/Google keynote glass aesthetic with bespoke AI hiring art */}
-      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-[#0A1024] p-6 text-white shadow-2xl shadow-indigo-950/25 sm:p-9">
+      {/* Hero banner — colorful aurora glass aesthetic */}
+      <div className="relative overflow-hidden rounded-3xl border border-violet-400/20 bg-gradient-to-br from-[#120A33] via-[#1B1348] to-[#08243E] p-6 text-white shadow-2xl shadow-violet-900/25 sm:p-9">
         <img
           src={`${import.meta.env.BASE_URL}images/hero-hiring-ai.jpg`}
           alt=""
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full object-cover object-right opacity-75"
         />
-        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#080D1F] via-[#0B122A]/85 to-transparent" />
-        <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-white/25 to-transparent" />
+        <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-[#0F0929]/95 via-[#181140]/75 to-cyan-950/20" />
+        <div className="pointer-events-none absolute inset-x-0 top-0 h-[1.5px] bg-gradient-to-r from-indigo-400/0 via-fuchsia-400/60 to-cyan-300/60" />
         <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
           <div className="max-w-2xl space-y-2.5">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1 text-[11px] font-semibold tracking-wide text-indigo-100 ring-1 ring-white/15">
@@ -189,13 +189,13 @@ export function DashboardView({ onSelectCandidate }: { onSelectCandidate: (c: Ca
         ))}
       </div>
 
-      {/* KPI Tiles */}
+      {/* KPI Tiles — colorful jewel-accented cards */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          { label: 'Screened', value: candidates.length, sub: 'Parsed & scored /100 pts', icon: Users, color: 'text-brand-600 bg-brand-50 dark:bg-brand-500/15 dark:text-brand-400' },
-          { label: 'Strong Fit', value: strongMatches, sub: candidates.length ? `${Math.round((strongMatches / candidates.length) * 100)}% scored 80+` : 'Upload resumes', icon: Award, color: 'text-emerald-600 bg-emerald-50 dark:bg-emerald-500/15 dark:text-emerald-400' },
-          { label: 'Avg Score', value: `${avgScore}/100`, sub: 'Weighted rubric average', icon: TrendingUp, color: 'text-violet-600 bg-violet-50 dark:bg-violet-500/15 dark:text-violet-400' },
-          { label: 'Bias Audit', value: activeJob.jdAnalysis ? (activeJob.jdAnalysis.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean') : '—', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-amber-50 dark:bg-amber-500/15 dark:text-amber-400' },
+          { label: 'Screened', value: candidates.length, sub: 'Parsed & scored /100 pts', icon: Users, color: 'text-indigo-600 bg-gradient-to-br from-indigo-500/15 to-cyan-500/15 ring-1 ring-indigo-500/20 dark:text-cyan-300' },
+          { label: 'Strong Fit', value: strongMatches, sub: candidates.length ? `${Math.round((strongMatches / candidates.length) * 100)}% scored 80+` : 'Upload resumes', icon: Award, color: 'text-emerald-600 bg-gradient-to-br from-emerald-500/15 to-teal-500/15 ring-1 ring-emerald-500/20 dark:text-emerald-300' },
+          { label: 'Avg Score', value: `${avgScore}/100`, sub: 'Weighted rubric average', icon: TrendingUp, color: 'text-fuchsia-600 bg-gradient-to-br from-violet-500/15 to-pink-500/15 ring-1 ring-fuchsia-500/20 dark:text-pink-300' },
+          { label: 'Bias Audit', value: activeJob.jdAnalysis ? (activeJob.jdAnalysis.biasFlags.length ? `${activeJob.jdAnalysis.biasFlags.length} Alerts` : 'Clean') : '—', sub: activeJob.jdAnalysis ? `Inclusivity ${activeJob.jdAnalysis.inclusivityScore}/100` : 'Run JD Analyzer', icon: ShieldCheck, color: 'text-amber-600 bg-gradient-to-br from-amber-500/15 to-orange-500/15 ring-1 ring-amber-500/20 dark:text-amber-300' },
         ].map((k) => (
           <div key={k.label} className="card p-5">
             <CardWatermark icon={k.icon} />

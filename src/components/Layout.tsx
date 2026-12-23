@@ -25,6 +25,7 @@ import {
 import { getPreset } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { NavTab } from '../types/hiring';
+import { BrandLogo } from './BrandLogo';
 import { HiringAmbientIcons } from './HiringWatermark';
 
 interface LayoutProps {
@@ -36,13 +37,20 @@ interface LayoutProps {
   onOpenCommand: () => void;
 }
 
-const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ className?: string }>; desc: string }[] = [
-  { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, desc: 'Hiring metrics & pipeline' },
-  { id: 'jd-analyzer', label: 'JD Analyzer', icon: FileSearch, desc: 'Quality, skills & bias audit' },
-  { id: 'boolean-builder', label: 'Boolean Builder', icon: Search, desc: 'LinkedIn, Naukri & X-Ray' },
-  { id: 'resume-screener', label: 'Resume Screener', icon: ScanText, desc: 'Batch upload & 100-pt rubric' },
-  { id: 'candidates', label: 'Candidates & ATS', icon: Users, desc: 'Table, Kanban & compare' },
-  { id: 'agent', label: 'AI Hiring Agent', icon: Bot, desc: 'Context-aware copilot' },
+const NAV_ITEMS: {
+  id: NavTab;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  desc: string;
+  activeGrad: string;
+  iconTint: string;
+}[] = [
+  { id: 'dashboard', label: 'Command Center', icon: LayoutDashboard, desc: 'Hiring metrics & pipeline', activeGrad: 'from-indigo-600 via-blue-600 to-cyan-500 shadow-indigo-500/30', iconTint: 'text-indigo-500' },
+  { id: 'jd-analyzer', label: 'JD Analyzer', icon: FileSearch, desc: 'Quality, skills & bias audit', activeGrad: 'from-violet-600 via-purple-600 to-fuchsia-500 shadow-violet-500/30', iconTint: 'text-violet-500' },
+  { id: 'boolean-builder', label: 'Boolean Builder', icon: Search, desc: 'LinkedIn, Naukri & X-Ray', activeGrad: 'from-sky-600 via-cyan-600 to-teal-500 shadow-cyan-500/30', iconTint: 'text-cyan-600 dark:text-cyan-400' },
+  { id: 'resume-screener', label: 'Resume Screener', icon: ScanText, desc: 'Batch upload & 100-pt rubric', activeGrad: 'from-emerald-600 via-teal-600 to-cyan-500 shadow-emerald-500/30', iconTint: 'text-emerald-600 dark:text-emerald-400' },
+  { id: 'candidates', label: 'Candidates & ATS', icon: Users, desc: 'Table, Kanban & compare', activeGrad: 'from-amber-500 via-orange-500 to-rose-500 shadow-orange-500/30', iconTint: 'text-amber-600 dark:text-amber-400' },
+  { id: 'agent', label: 'AI Hiring Agent', icon: Bot, desc: 'Context-aware copilot', activeGrad: 'from-indigo-600 via-fuchsia-600 to-cyan-500 shadow-fuchsia-500/30', iconTint: 'text-fuchsia-600 dark:text-fuchsia-400' },
 ];
 
 export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegrations, onOpenNewJob, onOpenCommand }: LayoutProps) {
@@ -69,23 +77,10 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegration
 
   const sidebarContent = (
     <div className="flex h-full flex-col">
-      {/* Brand */}
+      {/* Bespoke Branded Logo */}
       <div className="flex items-center justify-between px-4 py-4">
-        <button onClick={() => setActiveTab('dashboard')} className="flex items-center gap-2.5 text-left">
-          <div className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 via-violet-600 to-sky-500 text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/25">
-            <Sparkles className="h-[18px] w-[18px]" />
-          </div>
-          <div>
-            <div className="flex items-center gap-1.5">
-              <span className="font-display text-[15px] font-extrabold tracking-tight text-slate-900 dark:text-white">
-                HireIQ
-              </span>
-              <span className="rounded-full bg-gradient-to-r from-indigo-500/15 to-sky-500/15 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-indigo-700 ring-1 ring-indigo-500/20 dark:from-indigo-400/20 dark:to-sky-400/20 dark:text-indigo-200">
-                AI
-              </span>
-            </div>
-            <p className="text-[10px] font-medium text-slate-400">Intelligent Hiring Suite</p>
-          </div>
+        <button onClick={() => setActiveTab('dashboard')} className="text-left transition-transform hover:scale-[1.01] active:scale-[0.99]">
+          <BrandLogo size="md" />
         </button>
         <button onClick={() => setMobileOpen(false)} className="btn-ghost p-1.5 lg:hidden">
           <X className="h-5 w-5" />
@@ -162,11 +157,11 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegration
               }}
               className={`group flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition-all duration-150 ${
                 active
-                  ? 'bg-gradient-to-r from-indigo-600 to-violet-600 text-white shadow-md shadow-indigo-500/25 ring-1 ring-white/15'
-                  : 'text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.06] dark:hover:text-white'
+                  ? `bg-gradient-to-r ${item.activeGrad} text-white shadow-md ring-1 ring-white/20`
+                  : 'text-slate-600 hover:bg-violet-500/[0.06] hover:text-slate-900 dark:text-slate-300 dark:hover:bg-white/[0.07] dark:hover:text-white'
               }`}
             >
-              <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : 'text-slate-400 group-hover:text-brand-600 dark:group-hover:text-brand-400'}`} />
+              <item.icon className={`h-4 w-4 shrink-0 ${active ? 'text-white' : item.iconTint}`} />
               <div className="min-w-0 flex-1">
                 <p className="truncate text-[13px] font-semibold leading-tight">{item.label}</p>
                 <p className={`truncate text-[10px] ${active ? 'text-brand-100' : 'text-slate-400'}`}>
@@ -370,7 +365,7 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegration
       {activeTab !== 'agent' && (
         <button
           onClick={() => setActiveTab('agent')}
-          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 via-violet-600 to-sky-500 px-3.5 py-2.5 text-[11px] font-bold text-white shadow-xl shadow-indigo-500/30 ring-1 ring-white/25 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
+          className="fixed bottom-4 right-4 z-20 inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-indigo-600 via-fuchsia-600 to-cyan-500 px-3.5 py-2.5 text-[11px] font-bold text-white shadow-xl shadow-fuchsia-500/30 ring-1 ring-white/30 transition-all duration-200 hover:scale-[1.04] hover:shadow-2xl active:scale-95"
         >
           <Sparkles className="h-4 w-4 animate-subtle-pulse" />
           <span>Ask HireIQ AI</span>
