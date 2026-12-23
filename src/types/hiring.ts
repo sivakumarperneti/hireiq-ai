@@ -8,10 +8,11 @@ export type NavTab =
 
 export type AIProviderId =
   | 'pollinations'
-  | 'openai'
-  | 'gemini'
   | 'groq'
   | 'openrouter'
+  | 'gemini'
+  | 'cerebras'
+  | 'openai'
   | 'anthropic'
   | 'deepseek'
   | 'custom'

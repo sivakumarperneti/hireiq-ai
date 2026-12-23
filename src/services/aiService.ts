@@ -42,7 +42,69 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     defaultModel: 'openai',
     models: ['openai', 'mistral', 'llama', 'deepseek'],
     baseUrl: 'https://text.pollinations.ai/openai',
-    badge: 'NO API KEY',
+    badge: 'FREE • NO KEY',
+  },
+  {
+    id: 'groq',
+    label: 'Groq (Free Tier)',
+    tagline: 'Ultra-fast free API tier (no credit card). Click "Fetch Live Models" after pasting your key to see all active models on your account.',
+    requiresKey: true,
+    defaultModel: 'openai/gpt-oss-120b',
+    models: [
+      'openai/gpt-oss-120b',
+      'openai/gpt-oss-20b',
+      'qwen/qwen3.8-27b',
+    ],
+    baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
+    keyPlaceholder: 'gsk_...',
+    docsUrl: 'https://console.groq.com/keys',
+    badge: 'FREE TIER • FAST',
+  },
+  {
+    id: 'openrouter',
+    label: 'OpenRouter (Free Models)',
+    tagline: 'One free key for rotating free models. Default "openrouter/free" automatically routes to the best available free model!',
+    requiresKey: true,
+    defaultModel: 'openrouter/free',
+    models: [
+      'openrouter/free',
+      'nvidia/nemotron-3-ultra-550b-a55b:free',
+      'nvidia/nemotron-3.5-super-vl:free',
+      'nvidia/nemotron-3.5-lightning:free',
+    ],
+    baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
+    keyPlaceholder: 'sk-or-...',
+    docsUrl: 'https://openrouter.ai/keys',
+    badge: 'FREE ROUTER',
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini (Free Tier)',
+    tagline: 'Free Google AI Studio tier via Gemini’s OpenAI-compatible endpoint. Supports live model fetching.',
+    requiresKey: true,
+    defaultModel: 'gemini-3-8-flash',
+    models: [
+      'gemini-3-8-flash',
+      'gemini-4-hydrogen',
+      'gemini-3-6-flash',
+      'gemini-3-5-flash-lite',
+    ],
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
+    keyPlaceholder: 'AIza...',
+    docsUrl: 'https://aistudio.google.com/app/apikey',
+    badge: 'FREE TIER',
+  },
+  {
+    id: 'cerebras',
+    label: 'Cerebras (Free Tier)',
+    tagline: 'Wafer-scale blazing fast open-weights models with OpenAI compatibility (may require CORS proxy in some browsers).',
+    requiresKey: true,
+    defaultModel: 'gpt-oss-120b',
+    models: ['gpt-oss-120b', 'qwen-3.8-27b'],
+    baseUrl: 'https://api.cerebras.ai/v1/chat/completions',
+    keyPlaceholder: 'csk-...',
+    docsUrl: 'https://cloud.cerebras.ai/',
+    badge: 'FREE TIER • ULTRA',
   },
   {
     id: 'openai',
@@ -55,47 +117,6 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     keyPlaceholder: 'sk-...',
     docsUrl: 'https://platform.openai.com/api-keys',
     badge: 'BYOK',
-  },
-  {
-    id: 'gemini',
-    label: 'Google Gemini',
-    tagline: 'Fast Gemini models via Google’s OpenAI-compatible endpoint.',
-    requiresKey: true,
-    defaultModel: 'gemini-2.5-flash',
-    models: ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-pro'],
-    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-    keyPlaceholder: 'AIza...',
-    docsUrl: 'https://aistudio.google.com/app/apikey',
-    badge: 'BYOK',
-  },
-  {
-    id: 'groq',
-    label: 'Groq (Ultra-Fast)',
-    tagline: 'Blazing-fast open weights inference (Llama 3.3, Mixtral). Generous free tier.',
-    requiresKey: true,
-    defaultModel: 'llama-3.3-70b-versatile',
-    models: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'],
-    baseUrl: 'https://api.groq.com/openai/v1/chat/completions',
-    keyPlaceholder: 'gsk_...',
-    docsUrl: 'https://console.groq.com/keys',
-    badge: 'BYOK • FAST',
-  },
-  {
-    id: 'openrouter',
-    label: 'OpenRouter',
-    tagline: 'One key for 200+ models including free community models.',
-    requiresKey: true,
-    defaultModel: 'meta-llama/llama-3.3-70b-instruct:free',
-    models: [
-      'meta-llama/llama-3.3-70b-instruct:free',
-      'openai/gpt-4o-mini',
-      'anthropic/claude-3.5-sonnet',
-      'google/gemini-2.0-flash-001',
-    ],
-    baseUrl: 'https://openrouter.ai/api/v1/chat/completions',
-    keyPlaceholder: 'sk-or-...',
-    docsUrl: 'https://openrouter.ai/keys',
-    badge: 'BYOK • MULTI',
   },
   {
     id: 'anthropic',
@@ -130,7 +151,7 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     models: [],
     baseUrl: 'http://localhost:11434/v1/chat/completions',
     keyPlaceholder: 'Optional API key',
-    badge: 'FLEXIBLE',
+    badge: 'FREE • LOCAL',
   },
   {
     id: 'local',
@@ -139,9 +160,124 @@ export const PROVIDER_PRESETS: ProviderPreset[] = [
     requiresKey: false,
     defaultModel: 'HireIQ-NLP-v3',
     models: ['HireIQ-NLP-v3'],
-    badge: 'OFFLINE',
+    badge: 'FREE • OFFLINE',
   },
 ];
+
+// Automatically migrates deprecated saved model IDs from old localStorage configs
+const DEPRECATED_MODEL_MAP: Record<string, string> = {
+  'mixtral-8x7b-32768': 'openai/gpt-oss-120b',
+  'llama-3.3-70b-versatile': 'openai/gpt-oss-120b',
+  'llama-3.1-8b-instant': 'openai/gpt-oss-20b',
+  'meta-llama/llama-3.3-70b-instruct:free': 'openrouter/free',
+  'gemini-2.5-flash': 'gemini-3-8-flash',
+  'gemini-2.0-flash': 'gemini-3-8-flash',
+  'gemini-1.5-pro': 'gemini-3-6-flash',
+};
+
+export function migrateAIConfig(raw: Partial<AIProviderConfig>): AIProviderConfig {
+  const merged = { ...DEFAULT_AI_CONFIG, ...raw };
+  if (merged.model && DEPRECATED_MODEL_MAP[merged.model]) {
+    merged.model = DEPRECATED_MODEL_MAP[merged.model];
+  }
+  return merged;
+}
+
+function parseProviderError(rawText: string, status: number, label: string): string {
+  try {
+    const json = JSON.parse(rawText);
+    const msg =
+      json?.error?.message ||
+      (Array.isArray(json) ? json[0]?.error?.message : undefined) ||
+      json?.message ||
+      rawText;
+    const code = json?.error?.code ? ` [${json.error.code}]` : '';
+    return `${label} (${status})${code}: ${String(msg).slice(0, 260)}`;
+  } catch {
+    return `${label} HTTP ${status}: ${rawText.slice(0, 240)}`;
+  }
+}
+
+/**
+ * Fetches live active models directly from the provider's /models endpoint
+ * so recruiters never hit deprecated/decommissioned model errors.
+ */
+export async function fetchProviderModels(
+  config: AIProviderConfig,
+  freeOnly = false
+): Promise<{ ok: boolean; models: string[]; message: string }> {
+  const preset = getPreset(config.provider);
+  if (config.provider === 'local' || config.provider === 'pollinations' || config.provider === 'anthropic') {
+    return { ok: true, models: preset.models, message: `Loaded ${preset.models.length} built-in model(s).` };
+  }
+
+  let modelsUrl = '';
+  if (config.provider === 'custom') {
+    const base = config.customBaseUrl.trim().replace(/\/+$/, '').replace(/\/chat\/completions$/, '');
+    modelsUrl = `${base}/models`;
+  } else if (config.provider === 'gemini') {
+    modelsUrl = 'https://generativelanguage.googleapis.com/v1beta/openai/models';
+  } else if (preset.baseUrl) {
+    modelsUrl = preset.baseUrl.replace(/\/chat\/completions$/, '/models');
+  }
+
+  const apiKey = config.apiKeys[config.provider]?.trim() || '';
+  if (preset.requiresKey && !apiKey) {
+    return { ok: false, models: [], message: `Paste your ${preset.label} API key first to fetch live models.` };
+  }
+
+  try {
+    const headers: Record<string, string> = {};
+    if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+    const res = await fetchWithTimeout(modelsUrl, { method: 'GET', headers }, 15000);
+    if (!res.ok) {
+      const txt = await res.text().catch(() => '');
+      return { ok: false, models: [], message: parseProviderError(txt, res.status, preset.label) };
+    }
+    const data = await res.json();
+    const list: { id?: string; pricing?: { prompt?: string; completion?: string } }[] = Array.isArray(data?.data)
+      ? data.data
+      : Array.isArray(data?.models)
+        ? data.models
+        : [];
+
+    let ids = list
+      .filter((m) => {
+        const id = String(m?.id || '');
+        if (!id) return false;
+        // Hide non-chat audio/embedding/guard/tts models automatically
+        if (/whisper|tts|embedding|guard|safeguard|playai|orpheus|moderation|imagen|veo/i.test(id)) return false;
+        if (freeOnly && config.provider === 'openrouter') {
+          const isFree =
+            id === 'openrouter/free' ||
+            id.endsWith(':free') ||
+            (m.pricing?.prompt === '0' && m.pricing?.completion === '0');
+          return isFree;
+        }
+        return true;
+      })
+      .map((m) => String(m.id).replace(/^models\//, ''));
+
+    ids = Array.from(new Set(ids)).sort((a, b) => a.localeCompare(b));
+    if (config.provider === 'openrouter' && freeOnly && !ids.includes('openrouter/free')) {
+      ids.unshift('openrouter/free');
+    }
+    if (ids.length === 0) {
+      return { ok: false, models: preset.models, message: 'No matching chat models returned — showing defaults.' };
+    }
+    return {
+      ok: true,
+      models: ids,
+      message: `Loaded ${ids.length} live ${freeOnly && config.provider === 'openrouter' ? 'free ' : ''}model(s) from ${preset.label}!`,
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      models: preset.models,
+      message: `Could not fetch models (${err instanceof Error ? err.message : 'CORS or network error'}).`,
+    };
+  }
+}
 
 export const DEFAULT_AI_CONFIG: AIProviderConfig = {
   provider: 'pollinations',
@@ -360,7 +496,7 @@ async function callLLM(
   }
   if (!res.ok) {
     const errText = await res.text().catch(() => '');
-    throw new Error(`${preset.label} HTTP ${res.status}: ${errText.slice(0, 180)}`);
+    throw new Error(parseProviderError(errText, res.status, preset.label));
   }
   const data = await res.json();
   const content = data?.choices?.[0]?.message?.content;

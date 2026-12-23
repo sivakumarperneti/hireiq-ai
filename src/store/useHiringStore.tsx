@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { createEmptyBooleanConfig, createEmptyJob } from '../data/emptyState';
-import { DEFAULT_AI_CONFIG } from '../services/aiService';
+import { DEFAULT_AI_CONFIG, migrateAIConfig } from '../services/aiService';
 import {
   CloudSyncStatus,
   checkCloudHealth,
@@ -111,10 +111,9 @@ export function HiringProvider({ children }: { children: React.ReactNode }) {
 
   const [activeJobId, setActiveJobId] = useState<string>(() => localStorage.getItem(STORAGE_KEY_ACTIVE) || '');
   const [activeTab, setActiveTab] = useState<NavTab>('jd-analyzer');
-  const [aiConfig, setAIConfigState] = useState<AIProviderConfig>(() => ({
-    ...DEFAULT_AI_CONFIG,
-    ...loadJSON<Partial<AIProviderConfig>>(STORAGE_KEY_AI, {}),
-  }));
+  const [aiConfig, setAIConfigState] = useState<AIProviderConfig>(() =>
+    migrateAIConfig(loadJSON<Partial<AIProviderConfig>>(STORAGE_KEY_AI, {}))
+  );
 
   const [syncKey, setSyncKeyState] = useState<string>(() => localStorage.getItem(STORAGE_KEY_SYNC_KEY) || '');
   const [autoSync, setAutoSyncState] = useState<boolean>(() => localStorage.getItem(STORAGE_KEY_AUTO_SYNC) !== 'false');
