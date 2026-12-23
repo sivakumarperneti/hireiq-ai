@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   Check,
   CheckCircle2,
   Copy,
@@ -388,6 +389,9 @@ export function BooleanBuilderView() {
                   <a href={launchUrl(platform, activeString)} target="_blank" rel="noreferrer" className="btn-primary text-xs">
                     Launch Search <ExternalLink className="h-3.5 w-3.5" />
                   </a>
+                  <button onClick={() => setActiveTab('resume-screener')} className="btn-secondary text-xs">
+                    Next: Screen Resumes <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </>

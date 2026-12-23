@@ -224,12 +224,20 @@ export function JDAnalyzerView() {
                     </button>
                   ))}
                 </div>
-                <button
-                  onClick={() => setActiveTab('boolean-builder')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-600 hover:underline dark:text-brand-400"
-                >
-                  Open Boolean Builder <ArrowRight className="h-3.5 w-3.5" />
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => setActiveTab('boolean-builder')}
+                    className="btn-secondary px-3 py-1.5 text-xs"
+                  >
+                    2. Boolean Search <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    onClick={() => setActiveTab('resume-screener')}
+                    className="btn-primary px-3 py-1.5 text-xs"
+                  >
+                    3. Screen Resumes <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
 

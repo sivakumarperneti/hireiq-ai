@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import {
   Bot,
+  CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Cloud,
   CloudOff,
   Command,
@@ -10,6 +12,7 @@ import {
   LayoutDashboard,
   Menu,
   Moon,
+  Plug,
   Plus,
   ScanText,
   Search,
@@ -28,6 +31,7 @@ interface LayoutProps {
   children: React.ReactNode;
   onOpenSettings: () => void;
   onOpenSync: () => void;
+  onOpenIntegrations: () => void;
   onOpenNewJob: () => void;
   onOpenCommand: () => void;
 }
@@ -41,13 +45,14 @@ const NAV_ITEMS: { id: NavTab; label: string; icon: React.ComponentType<{ classN
   { id: 'agent', label: 'AI Hiring Agent', icon: Bot, desc: 'Context-aware copilot' },
 ];
 
-export function Layout({ children, onOpenSettings, onOpenSync, onOpenNewJob, onOpenCommand }: LayoutProps) {
+export function Layout({ children, onOpenSettings, onOpenSync, onOpenIntegrations, onOpenNewJob, onOpenCommand }: LayoutProps) {
   const {
     jobs,
     activeJob,
     activeTab,
     setActiveTab,
     setActiveJobId,
+    deleteJob,
     aiConfig,
     syncStatus,
     darkMode,
@@ -94,15 +99,31 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenNewJob, onO
             <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
               Active Requisition
             </span>
-            <button
-              onClick={() => {
-                setMobileOpen(false);
-                onOpenNewJob();
-              }}
-              className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-600 hover:underline dark:text-brand-400"
-            >
-              <Plus className="h-3 w-3" /> New
-            </button>
+            <div className="flex items-center gap-1">
+              {jobs.length > 1 && (
+                <button
+                  onClick={() => {
+                    if (window.confirm(`Delete requisition "${activeJob.title}"?`)) {
+                      deleteJob(activeJob.id);
+                    }
+                  }}
+                  className="text-[10px] text-slate-400 hover:text-rose-500"
+                  title="Delete active requisition"
+                  aria-label="Delete active requisition"
+                >
+                  <Trash2 className="h-3 w-3" />
+                </button>
+              )}
+              <button
+                onClick={() => {
+                  setMobileOpen(false);
+                  onOpenNewJob();
+                }}
+                className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-brand-600 hover:underline dark:text-brand-400"
+              >
+                <Plus className="h-3 w-3" /> New
+              </button>
+            </div>
           </div>
           <div className="relative">
             <select
@@ -264,6 +285,15 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenNewJob, onO
               <kbd className="rounded bg-white px-1.5 py-0.5 text-[10px] font-semibold shadow-sm dark:bg-slate-900">⌘K</kbd>
             </button>
             <button
+              onClick={onOpenIntegrations}
+              className="btn-secondary px-2.5 py-2 text-xs"
+              title="Integrations (Calendar, Slack, Teams, ATS Webhooks)"
+              aria-label="Open integrations"
+            >
+              <Plug className="h-3.5 w-3.5 text-indigo-500" />
+              <span className="hidden xl:inline">Integrations</span>
+            </button>
+            <button
               onClick={onOpenSync}
               className="btn-secondary px-2.5 py-2 text-xs"
               title="Cloudflare D1 Cross-Device Sync"
@@ -291,6 +321,44 @@ export function Layout({ children, onOpenSettings, onOpenSync, onOpenNewJob, onO
             </button>
           </div>
         </header>
+
+        {/* Guided Hiring Pipeline Stepper (desktop/tablet) */}
+        <div className="hidden border-b border-slate-200/50 bg-white/45 px-6 py-2 backdrop-blur-xl dark:border-white/[0.05] dark:bg-[#0b1220]/45 md:block">
+          <div className="mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto">
+            {[
+              { id: 'jd-analyzer' as NavTab, label: '1. Analyze JD', done: Boolean(activeJob.jdAnalysis), meta: activeJob.jdAnalysis ? `${activeJob.jdAnalysis.qualityScore}/100` : '' },
+              { id: 'boolean-builder' as NavTab, label: '2. Source & Boolean', done: activeJob.booleanConfig.mustHave.length > 0 || activeJob.booleanConfig.titles.length > 0, meta: '' },
+              { id: 'resume-screener' as NavTab, label: '3. Screen Resumes', done: activeJob.candidates.length > 0, meta: activeJob.candidates.length ? `${activeJob.candidates.length}` : '' },
+              { id: 'candidates' as NavTab, label: '4. Shortlist & ATS', done: activeJob.candidates.some((c) => ['shortlisted', 'interview', 'offer'].includes(c.stage)), meta: '' },
+              { id: 'agent' as NavTab, label: '5. AI Copilot', done: activeJob.agentMessages.length > 1, meta: '' },
+            ].map((step, i, arr) => {
+              const isCurrent = activeTab === step.id;
+              return (
+                <React.Fragment key={step.id}>
+                  <button
+                    onClick={() => setActiveTab(step.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-semibold transition-all ${
+                      isCurrent
+                        ? 'bg-indigo-600/10 text-indigo-700 ring-1 ring-indigo-500/25 dark:bg-indigo-400/15 dark:text-indigo-200 dark:ring-indigo-400/30'
+                        : step.done
+                          ? 'text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-500/10'
+                          : 'text-slate-500 hover:bg-slate-900/[0.04] hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/[0.06]'
+                    }`}
+                  >
+                    {step.done && !isCurrent && <CheckCircle2 className="h-3 w-3 text-emerald-500" />}
+                    <span>{step.label}</span>
+                    {step.meta && (
+                      <span className="rounded-full bg-white/80 px-1.5 py-0.2 font-mono text-[10px] text-slate-600 dark:bg-white/10 dark:text-slate-200">
+                        {step.meta}
+                      </span>
+                    )}
+                  </button>
+                  {i < arr.length - 1 && <ChevronRight className="h-3 w-3 shrink-0 text-slate-300 dark:text-slate-600" />}
+                </React.Fragment>
+              );
+            })}
+          </div>
+        </div>
 
         {/* Page Body */}
         <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 pb-24 sm:p-6 sm:pb-24">

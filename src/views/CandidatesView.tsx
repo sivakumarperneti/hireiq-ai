@@ -39,6 +39,8 @@ export function CandidatesView({
   const [sortBy, setSortBy] = useState<'score' | 'exp' | 'recent'>('score');
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [compareOpen, setCompareOpen] = useState(false);
+  const [draggedId, setDraggedId] = useState<string | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<PipelineStage | null>(null);
 
   const filtered = useMemo(() => {
     return activeJob.candidates
@@ -64,14 +66,13 @@ export function CandidatesView({
   }, [activeJob.candidates, stageFilter, minScore, query, sortBy]);
 
   const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      if (prev.includes(id)) return prev.filter((x) => x !== id);
-      if (prev.length >= 3) {
-        showToast('You can compare up to 3 candidates side-by-side.', 'info');
-        return prev;
-      }
-      return [...prev, id];
-    });
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkStage = (stage: PipelineStage) => {
+    selectedIds.forEach((id) => updateCandidateStage(id, stage));
+    showToast(`Moved ${selectedIds.length} candidate(s) to ${stage}`);
+    setSelectedIds([]);
   };
 
   const selectedCandidates = activeJob.candidates.filter((c) => selectedIds.includes(c.id));
@@ -125,12 +126,6 @@ export function CandidatesView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {selectedIds.length >= 2 && (
-            <button onClick={() => setCompareOpen(true)} className="btn-primary px-3 py-2 text-xs">
-              <GitCompare className="h-3.5 w-3.5" /> Compare ({selectedIds.length})
-            </button>
-          )}
-
           <div className="flex rounded-xl bg-slate-100 p-1 dark:bg-slate-900">
             <button
               onClick={() => setViewMode('table')}
@@ -189,6 +184,40 @@ export function CandidatesView({
           </div>
         </div>
       </div>
+
+      {/* Bulk Actions Bar */}
+      {selectedIds.length > 0 && (
+        <div className="card flex flex-wrap items-center justify-between gap-2 border-indigo-200/80 bg-indigo-50/70 px-4 py-2.5 dark:border-indigo-500/25 dark:bg-indigo-500/10">
+          <span className="text-xs font-bold text-indigo-800 dark:text-indigo-200">
+            {selectedIds.length} candidate{selectedIds.length > 1 ? 's' : ''} selected
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {selectedIds.length >= 2 && selectedIds.length <= 3 && (
+              <button onClick={() => setCompareOpen(true)} className="btn-primary px-2.5 py-1.5 text-xs">
+                <GitCompare className="h-3.5 w-3.5" /> Compare ({selectedIds.length})
+              </button>
+            )}
+            <button onClick={() => handleBulkStage('shortlisted')} className="btn-secondary px-2.5 py-1.5 text-xs">
+              Shortlist All
+            </button>
+            <button onClick={() => handleBulkStage('rejected')} className="btn-secondary px-2.5 py-1.5 text-xs text-rose-600">
+              Reject All
+            </button>
+            <button
+              onClick={() => {
+                exportCandidatesCSV(selectedCandidates, `${activeJob.title}-selected`);
+                showToast(`Exported ${selectedCandidates.length} selected candidate(s)`);
+              }}
+              className="btn-secondary px-2.5 py-1.5 text-xs"
+            >
+              <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600" /> Export Selected
+            </button>
+            <button onClick={() => setSelectedIds([])} className="btn-ghost px-2 py-1.5 text-xs">
+              Clear
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Empty state */}
       {activeJob.candidates.length === 0 ? (
@@ -320,35 +349,70 @@ export function CandidatesView({
           )}
         </div>
       ) : (
-        /* Kanban Pipeline */
+        /* Kanban Pipeline with real HTML5 drag-and-drop */
         <div className="flex gap-4 overflow-x-auto pb-4">
           {PIPELINE_COLUMNS.map((col) => {
             const colItems = filtered.filter((c) => c.stage === col.id);
+            const isOver = dragOverStage === col.id;
             return (
               <div
                 key={col.id}
-                className="flex w-72 shrink-0 flex-col rounded-2xl border border-slate-200/80 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-900/50"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setDragOverStage(col.id);
+                }}
+                onDragLeave={() => setDragOverStage((curr) => (curr === col.id ? null : curr))}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const id = e.dataTransfer.getData('text/plain') || draggedId;
+                  setDragOverStage(null);
+                  setDraggedId(null);
+                  if (id) {
+                    const target = activeJob.candidates.find((x) => x.id === id);
+                    if (target && target.stage !== col.id) {
+                      updateCandidateStage(id, col.id);
+                      showToast(`Moved ${target.name} to ${col.label}`);
+                    }
+                  }
+                }}
+                className={`flex w-72 shrink-0 flex-col rounded-2xl border p-3 transition-all ${
+                  isOver
+                    ? 'border-indigo-500 bg-indigo-50/70 ring-2 ring-indigo-500/20 dark:border-indigo-400 dark:bg-indigo-500/10'
+                    : 'border-slate-200/80 bg-slate-50/70 dark:border-white/[0.08] dark:bg-white/[0.03]'
+                }`}
               >
                 <div className="mb-3 flex items-center justify-between px-1">
                   <div className="flex items-center gap-2">
                     <span className={`h-2.5 w-2.5 rounded-full ${col.color}`} />
                     <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{col.label}</span>
                   </div>
-                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-500 shadow-sm dark:bg-slate-800">
+                  <span className="rounded-full bg-white px-2 py-0.5 text-[10px] font-bold tabular-nums text-slate-500 shadow-sm dark:bg-slate-800">
                     {colItems.length}
                   </span>
                 </div>
                 <div className="space-y-2.5">
                   {colItems.length === 0 ? (
-                    <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-[11px] text-slate-400 dark:border-slate-800">
-                      Empty
+                    <div className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-[11px] text-slate-400 dark:border-white/10">
+                      Drop candidate here
                     </div>
                   ) : (
                     colItems.map((c) => (
                       <div
                         key={c.id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDraggedId(c.id);
+                          e.dataTransfer.setData('text/plain', c.id);
+                          e.dataTransfer.effectAllowed = 'move';
+                        }}
+                        onDragEnd={() => {
+                          setDraggedId(null);
+                          setDragOverStage(null);
+                        }}
                         onClick={() => onSelectCandidate(c)}
-                        className="card-hover cursor-pointer space-y-2 p-3.5"
+                        className={`card-hover cursor-grab space-y-2 p-3.5 active:cursor-grabbing ${
+                          draggedId === c.id ? 'opacity-45' : ''
+                        }`}
                       >
                         <div className="flex items-center justify-between gap-2">
                           <div className="min-w-0">

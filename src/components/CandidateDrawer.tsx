@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import {
   AlertTriangle,
   Briefcase,
+  Calendar,
   CheckCircle2,
   ClipboardCheck,
   Copy,
@@ -10,10 +11,13 @@ import {
   Loader2,
   Mail,
   MapPin,
+  MessageCircle,
   MessageSquare,
   MinusCircle,
   Phone,
   Quote,
+  Send,
+  Share2,
   Sparkles,
   Trash2,
   X,
@@ -32,7 +36,16 @@ import { draftCandidateMessage } from '../services/aiService';
 import { useHiring } from '../store/useHiringStore';
 import { Candidate, PipelineStage } from '../types/hiring';
 import { copyToClipboard } from '../utils/exportUtils';
+import {
+  buildMailtoUrl,
+  buildWhatsAppUrl,
+  extractSubjectAndBody,
+  formatHiringManagerBrief,
+  loadIntegrations,
+  sendCandidateWebhook,
+} from '../utils/integrations';
 import { MarkdownLite } from './MarkdownLite';
+import { ScheduleInterviewModal } from './ScheduleInterviewModal';
 import { ScoreRing } from './ScoreRing';
 
 const STAGES: { id: PipelineStage; label: string }[] = [
@@ -56,8 +69,35 @@ export function CandidateDrawer({
   const [draftType, setDraftType] = useState<'outreach' | 'interview' | 'rejection' | null>(null);
   const [draftText, setDraftText] = useState('');
   const [drafting, setDrafting] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [sharing, setSharing] = useState<string | null>(null);
 
   if (!candidate) return null;
+
+  const integrations = loadIntegrations();
+
+  const handleCopyBrief = async () => {
+    const brief = formatHiringManagerBrief(candidate, activeJob);
+    await copyToClipboard(brief);
+    showToast('Hiring Manager brief copied — paste into Slack, Teams, or Email!');
+  };
+
+  const handleWebhookPush = async (target: 'slack' | 'teams' | 'ats') => {
+    const urlMap = {
+      slack: integrations.slackWebhookUrl,
+      teams: integrations.teamsWebhookUrl,
+      ats: integrations.atsWebhookUrl,
+    };
+    const url = urlMap[target];
+    if (!url.trim()) {
+      showToast(`Add a ${target.toUpperCase()} webhook URL in Integrations Hub first.`, 'info');
+      return;
+    }
+    setSharing(target);
+    const res = await sendCandidateWebhook(target, url, candidate, activeJob);
+    setSharing(null);
+    showToast(res.message, res.ok ? 'success' : 'error');
+  };
 
   const radarData = candidate.breakdown.map((b) => ({
     metric: b.label.split(' ')[0],
@@ -144,6 +184,11 @@ export function CandidateDrawer({
                     <ExternalLink className="h-3 w-3" /> LinkedIn
                   </a>
                 )}
+                {candidate.githubUrl && (
+                  <a href={candidate.githubUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-slate-600 hover:underline dark:text-slate-300">
+                    <ExternalLink className="h-3 w-3" /> GitHub
+                  </a>
+                )}
               </div>
             </div>
           </div>
@@ -173,14 +218,20 @@ export function CandidateDrawer({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
+            <button onClick={() => setScheduleOpen(true)} className="btn-primary px-2.5 py-1.5 text-xs">
+              <Calendar className="h-3.5 w-3.5" /> Schedule
+            </button>
+            <button onClick={handleCopyBrief} className="btn-secondary px-2.5 py-1.5 text-xs" title="Copy formatted brief for Hiring Manager">
+              <Share2 className="h-3.5 w-3.5 text-indigo-500" /> Brief
+            </button>
             <button onClick={() => generateDraft('outreach')} className="btn-secondary px-2.5 py-1.5 text-xs">
               <Sparkles className="h-3.5 w-3.5 text-brand-500" /> Outreach
             </button>
             <button onClick={() => generateDraft('interview')} className="btn-secondary px-2.5 py-1.5 text-xs">
-              <ClipboardCheck className="h-3.5 w-3.5 text-emerald-500" /> Interview Guide
+              <ClipboardCheck className="h-3.5 w-3.5 text-emerald-500" /> Guide
             </button>
             <button onClick={() => generateDraft('rejection')} className="btn-secondary px-2.5 py-1.5 text-xs">
-              <MessageSquare className="h-3.5 w-3.5 text-slate-400" /> Reject Draft
+              <MessageSquare className="h-3.5 w-3.5 text-slate-400" /> Reject
             </button>
           </div>
         </div>
@@ -411,11 +462,39 @@ export function CandidateDrawer({
                 </div>
               ) : draftText ? (
                 <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                  <div className="mb-3 flex items-center justify-between">
+                  <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <span className="label-xs">Generated Draft</span>
-                    <button onClick={handleCopyDraft} className="btn-secondary px-2.5 py-1 text-xs">
-                      <Copy className="h-3.5 w-3.5" /> Copy
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {(() => {
+                        const { subject, body } = extractSubjectAndBody(draftText, `Regarding ${activeJob.title}`);
+                        const waUrl = candidate.phone ? buildWhatsAppUrl(candidate.phone, body) : null;
+                        return (
+                          <>
+                            <a
+                              href={buildMailtoUrl(candidate.email || '', subject, body)}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                              title="Open pre-filled email client"
+                            >
+                              <Mail className="h-3.5 w-3.5 text-indigo-500" /> Mail
+                            </a>
+                            {waUrl && (
+                              <a
+                                href={waUrl}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="btn-secondary px-2.5 py-1 text-xs"
+                                title="Send via WhatsApp"
+                              >
+                                <MessageCircle className="h-3.5 w-3.5 text-emerald-500" /> WhatsApp
+                              </a>
+                            )}
+                          </>
+                        );
+                      })()}
+                      <button onClick={handleCopyDraft} className="btn-secondary px-2.5 py-1 text-xs">
+                        <Copy className="h-3.5 w-3.5" /> Copy
+                      </button>
+                    </div>
                   </div>
                   <MarkdownLite content={draftText} />
                 </div>
@@ -449,21 +528,58 @@ export function CandidateDrawer({
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50/70 px-6 py-3.5 dark:border-slate-800 dark:bg-slate-900/60">
-          <button
-            onClick={() => {
-              deleteCandidate(candidate.id);
-              onClose();
-            }}
-            className="btn-ghost text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
-          >
-            <Trash2 className="h-3.5 w-3.5" /> Remove Candidate
-          </button>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-6 py-3.5 dark:border-slate-800 dark:bg-slate-900/60">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              onClick={() => {
+                deleteCandidate(candidate.id);
+                onClose();
+              }}
+              className="btn-ghost px-2.5 py-1.5 text-xs text-rose-600 hover:bg-rose-50 hover:text-rose-700 dark:hover:bg-rose-500/10"
+            >
+              <Trash2 className="h-3.5 w-3.5" /> Remove
+            </button>
+            {(integrations.slackWebhookUrl || integrations.teamsWebhookUrl || integrations.atsWebhookUrl) && (
+              <>
+                {integrations.slackWebhookUrl && (
+                  <button
+                    onClick={() => void handleWebhookPush('slack')}
+                    disabled={sharing === 'slack'}
+                    className="btn-secondary px-2.5 py-1.5 text-xs"
+                  >
+                    <Send className="h-3 w-3 text-indigo-500" /> Slack
+                  </button>
+                )}
+                {integrations.teamsWebhookUrl && (
+                  <button
+                    onClick={() => void handleWebhookPush('teams')}
+                    disabled={sharing === 'teams'}
+                    className="btn-secondary px-2.5 py-1.5 text-xs"
+                  >
+                    <Send className="h-3 w-3 text-sky-500" /> Teams
+                  </button>
+                )}
+                {integrations.atsWebhookUrl && (
+                  <button
+                    onClick={() => void handleWebhookPush('ats')}
+                    disabled={sharing === 'ats'}
+                    className="btn-secondary px-2.5 py-1.5 text-xs"
+                  >
+                    <Send className="h-3 w-3 text-emerald-500" /> ATS
+                  </button>
+                )}
+              </>
+            )}
+          </div>
           <button onClick={onClose} className="btn-primary text-xs">
             Done
           </button>
         </div>
       </div>
+
+      {scheduleOpen && (
+        <ScheduleInterviewModal candidate={candidate} onClose={() => setScheduleOpen(false)} />
+      )}
     </div>
   );
 }

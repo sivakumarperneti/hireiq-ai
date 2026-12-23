@@ -1,26 +1,29 @@
 import React, { useEffect, useState } from 'react';
 import {
   Bot,
+  Cloud,
   FileSearch,
   KeyRound,
   LayoutDashboard,
+  Plug,
   ScanText,
   Search,
   Sparkles,
   Users,
 } from 'lucide-react';
 import { useHiring } from '../store/useHiringStore';
-import { NavTab } from '../types/hiring';
 
 interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   onOpenSettings: () => void;
+  onOpenSync: () => void;
+  onOpenIntegrations: () => void;
   onOpenNewJob: () => void;
 }
 
-export function CommandPalette({ open, onClose, onOpenSettings, onOpenNewJob }: CommandPaletteProps) {
-  const { setActiveTab, activeJob } = useHiring();
+export function CommandPalette({ open, onClose, onOpenSettings, onOpenSync, onOpenIntegrations, onOpenNewJob }: CommandPaletteProps) {
+  const { setActiveTab, activeJob, jobs, setActiveJobId } = useHiring();
   const [query, setQuery] = useState('');
 
   useEffect(() => {
@@ -37,7 +40,19 @@ export function CommandPalette({ open, onClose, onOpenSettings, onOpenNewJob }: 
     { id: 'cands', label: `View Candidates & ATS (${activeJob.candidates.length})`, group: 'Navigate', icon: Users, run: () => setActiveTab('candidates') },
     { id: 'agent', label: 'Ask AI Hiring Agent', group: 'Navigate', icon: Bot, run: () => setActiveTab('agent') },
     { id: 'newjob', label: 'Create New Job Requisition', group: 'Actions', icon: Sparkles, run: onOpenNewJob },
+    { id: 'integrations', label: 'Open Integrations Hub (Calendar, Slack, ATS)', group: 'Actions', icon: Plug, run: onOpenIntegrations },
+    { id: 'sync', label: 'Cloudflare D1 Cross-Device Sync', group: 'Actions', icon: Cloud, run: onOpenSync },
     { id: 'keys', label: 'Configure AI Engine & API Keys', group: 'Actions', icon: KeyRound, run: onOpenSettings },
+    ...jobs
+      .filter((j) => j.id !== activeJob.id)
+      .slice(0, 5)
+      .map((j) => ({
+        id: `job_${j.id}`,
+        label: `Switch to: ${j.title}`,
+        group: 'Requisitions',
+        icon: FileSearch,
+        run: () => setActiveJobId(j.id),
+      })),
   ];
 
   const filtered = actions.filter((a) => a.label.toLowerCase().includes(query.toLowerCase()));
